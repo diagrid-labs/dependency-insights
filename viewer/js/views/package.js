@@ -13,7 +13,9 @@ function pkgName(index, id) {
 }
 
 function pkgLink(index, state, id) {
-  return h("a", { href: format({ view: "package", pkg: id, eco: state.eco }), title: index.packages.has(id) ? pkgLabel(index.packages.get(id)).title : id }, pkgName(index, id));
+  const pkg = index.packages.get(id);
+  const label = pkg ? pkgLabel(pkg) : null;
+  return h("a", { href: format({ view: "package", pkg: id, eco: state.eco }), title: label ? label.title : id }, label ? label.text : id);
 }
 
 function packagePicker(state, index) {

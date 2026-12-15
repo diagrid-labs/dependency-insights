@@ -24,7 +24,7 @@ function bucketRows(index, bucket) {
   return bucket.packages.map((id) => {
     const p = index.packages.get(id);
     return {
-      id, name: p.name, category: p.category, ecosystem: p.ecosystem,
+      id, name: p.name, family: p.family ?? null, category: p.category, ecosystem: p.ecosystem,
       repoCount: new Set((index.usesByPkg.get(id) || []).map((u) => u.repo)).size,
     };
   });

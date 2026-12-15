@@ -198,8 +198,9 @@ export function sunburstTree(index, repoId, { ecosystems = null } = {}) {
     if (!ecoMap.has(row.ecosystem)) ecoMap.set(row.ecosystem, new Map());
     const cats = ecoMap.get(row.ecosystem);
     if (!cats.has(row.category)) cats.set(row.category, []);
+    const pkg = index.packages.get(row.package);
     cats.get(row.category).push({
-      name: index.packages.get(row.package)?.name ?? row.package,
+      name: pkg?.name ?? row.package, family: pkg?.family ?? null, ecosystem: row.ecosystem,
       id: row.package, category: row.category, version: row.version, value: 1,
     });
   }

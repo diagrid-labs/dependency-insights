@@ -5,6 +5,7 @@ import { browserColumns, resolveRepo, specsOf } from "../data.js";
 import { format } from "../state.js";
 import { CATEGORY_LABELS, countLabel, selectInColumn } from "../ui.js";
 import { h } from "../dom.js";
+import { pkgLabel } from "../labels.js";
 import { picker } from "./picker.js";
 import { drawSunburst } from "./sunburst.js";
 
@@ -26,7 +27,13 @@ function repoPicker(state, index, root) {
 }
 
 function pkgName(index, id) {
-  return index.packages.get(id)?.name ?? id;
+  const pkg = index.packages.get(id);
+  return pkg ? pkgLabel(pkg).text : id;
+}
+
+function pkgTitle(index, id) {
+  const pkg = index.packages.get(id);
+  return pkg ? pkgLabel(pkg).title : id;
 }
 
 function column(n, col, state, index, path) {
@@ -48,7 +55,7 @@ function column(n, col, state, index, path) {
       : `${rows.length} of ${col.rows.length}`;
     list.replaceChildren(...rows.map((r) => {
       const specs = specsOf(index, state.repo, r.package);
-      const title = [r.package, r.direct ? "direct" : "indirect", specs.length ? `range ${specs.join(", ")}` : null]
+      const title = [pkgTitle(index, r.package), r.direct ? "direct" : "indirect", specs.length ? `range ${specs.join(", ")}` : null]
         .filter(Boolean).join(" · ");
       return h("li", { class: r.package === selected ? "selected" : null },
         h("button", {
@@ -107,7 +114,7 @@ export function render(view, state, index, root) {
 
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Drill-down path" },
     h("a", { href: format({ ...state, path: [] }) }, repo.id),
-    path.map((id, i) => [" › ", h("a", { href: format({ ...state, path: path.slice(0, i + 1) }), title: id }, pkgName(index, id))]));
+    path.map((id, i) => [" › ", h("a", { href: format({ ...state, path: path.slice(0, i + 1) }), title: pkgTitle(index, id) }, pkgName(index, id))]));
 
   const browser = h("div", { class: "columns" }, columns.map((col, n) => column(n, col, state, index, path)));
   const side = h("div", { class: "repo-side" });

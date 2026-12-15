@@ -32,7 +32,7 @@ export function landscapeTree(index, { ecosystems = null } = {}) {
     const cats = ecoMap.get(pkg.ecosystem);
     if (!cats.has(pkg.category)) cats.set(pkg.category, []);
     cats.get(pkg.category).push({
-      id: pkg.id, name: pkg.name, category: pkg.category, ecosystem: pkg.ecosystem, value: repoCount,
+      id: pkg.id, name: pkg.name, family: pkg.family ?? null, category: pkg.category, ecosystem: pkg.ecosystem, value: repoCount,
     });
   }
   const children = [...ecoMap]
@@ -92,7 +92,7 @@ export function sharedCore(index, { ecosystems = null, minRepos = 10, externalLi
   const rows = packageRepoCounts(index, ecosystems)
     .filter(({ repoCount }) => repoCount >= minRepos)
     .map(({ pkg, repoCount }) => ({
-      id: pkg.id, name: pkg.name, category: pkg.category, ecosystem: pkg.ecosystem, repoCount,
+      id: pkg.id, name: pkg.name, family: pkg.family ?? null, category: pkg.category, ecosystem: pkg.ecosystem, repoCount,
     }))
     .sort(byCountThenName);
   const ofCategory = (c) => rows.filter((r) => r.category === c);
