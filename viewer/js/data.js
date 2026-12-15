@@ -306,14 +306,14 @@ export function topPackages(index, category, n = 10, { ecosystems = null } = {})
 // Overview heatmap data. Rows: repos using at least one of the column packages.
 // Columns: Diagrid and Dapr packages used by at least `minRepos` repos.
 // cells: Map "repo\0pkg" -> {versions (sorted, null kept), direct}.
-export function heatmap(index, { ecosystems = null, minRepos = 2 } = {}) {
+export function heatmap(index, { ecosystems = null, minRepos = 2, directOnly = false } = {}) {
   const allowed = ecoAllowed(ecosystems);
   const rowSet = new Set();
   const cols = [];
   const cells = new Map();
   for (const p of index.packages.values()) {
     if ((p.category !== "diagrid" && p.category !== "dapr") || !allowed(p.ecosystem)) continue;
-    const users = usersOf(index, p.id);
+    const users = usersOf(index, p.id, { directOnly });
     if (users.length < minRepos) continue;
     cols.push({ package: p.id, name: p.name, category: p.category, ecosystem: p.ecosystem, repoCount: users.length });
     for (const u of users) {

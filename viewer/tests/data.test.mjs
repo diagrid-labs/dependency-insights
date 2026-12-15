@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  buildIndex, dependenciesOf, usersOf, pathTo, search, exportUrls, totals, topPackages, loadGraph,
+  buildIndex, dependenciesOf, usersOf, pathTo, search, exportUrls, totals, topPackages, loadGraph, heatmap,
 } from "../js/data.js";
 
 const graph = JSON.parse(readFileSync(new URL("./fixtures/graph.json", import.meta.url), "utf8"));
@@ -307,4 +307,11 @@ test("viaOf names linking packages even when the repo also uses the package dire
   const { viaOf } = await import("../js/data.js");
   assert.deepEqual(viaOf(idx, "org/a", "pkg:pypi/dapr-ext-workflow"), ["pkg:pypi/diagrid"]);
   assert.deepEqual(viaOf(idx, "org/b", "pkg:pypi/dapr-ext-workflow"), []);
+});
+
+test("heatmap directOnly drops indirect-only users", () => {
+  const ix = buildIndex(JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8")));
+  const rowsOf = (h) => [...h.cells.keys()].filter((k) => k.endsWith("\0pkg:pypi/dapr")).map((k) => k.split("\0")[0]).sort();
+  assert.deepEqual(rowsOf(heatmap(ix, { minRepos: 1, directOnly: true })), ["o1/c"]);
+  assert.deepEqual(rowsOf(heatmap(ix, { minRepos: 1 })), ["o1/a", "o1/c"]);
 });
