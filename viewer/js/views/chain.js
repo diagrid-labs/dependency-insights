@@ -5,7 +5,7 @@ import { loadSankey } from "../sankey.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
-import { clamp, repoLabel, columnLabels, distinctEllipsis } from "../labels.js";
+import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
 import { withChart } from "./with-chart.js";
 
 const KIND_COLOUR = {
@@ -56,6 +56,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel) {
     .nodeSort(null).extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]]);
   const graph = layout({ nodes: flow.nodes.map((n) => ({ ...n })), links: flow.links.map((l) => ({ ...l })) });
   const colourOf = (n) => KIND_COLOUR[n.kind];
+  const fullOf = (n) => n.title ?? n.label;
   const charsFor = (room) => Math.max(6, Math.floor(room / 6.2));
   // The first column is labelled on the left, the last on the right, the ones between beside their node.
   const last = columns.length - 1;
@@ -66,8 +67,9 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel) {
   columns.forEach((kind, i) => {
     const column = graph.nodes.filter((n) => columnKind(n.kind) === kind);
     const room = i === 0 || i === last ? margin.left - 10 : (width - margin.right - margin.left) / last - NODE_WIDTH - 8;
-    const labels = column.map((n) => n.label);
-    const drawn = kind === "repo" ? distinctEllipsis(labels.map(repoLabel), charsFor(room)) : columnLabels(labels, charsFor(room));
+    const drawn = kind === "repo"
+      ? distinctEllipsis(column.map((n) => repoLabel(n.label)), charsFor(room))
+      : fitLabels(column.map((n) => ({ name: n.label, tag: n.tag ?? null })), charsFor(room));
     drawn.forEach((text, j) => display.set(column[j].id, text));
   });
 
@@ -77,14 +79,14 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel) {
   const links = svg.append("g").attr("fill", "none").selectAll("path").data(graph.links).join("path")
     .attr("class", "sk-link").attr("d", sankeyLinkHorizontal())
     .attr("stroke-width", (l) => Math.max(1, l.width)).style("stroke", (l) => colourOf(l.source));
-  links.append("title").text((l) => `${l.source.label} → ${l.target.label}: ${countLabel(l.value)}`);
+  links.append("title").text((l) => `${fullOf(l.source)} → ${fullOf(l.target)}: ${countLabel(l.value)}`);
   const openable = (n) => n.kind !== "more";
   const nodes = svg.append("g").selectAll("g").data(graph.nodes).join("g").attr("class", "sk-node")
     .attr("tabindex", 0).attr("role", (n) => (openable(n) ? "link" : "img"))
-    .attr("aria-label", (n) => `${KIND_NOUN[n.kind]} ${n.label}`);
+    .attr("aria-label", (n) => `${KIND_NOUN[n.kind]} ${fullOf(n)}`);
   nodes.append("rect").attr("x", (n) => n.x0).attr("y", (n) => n.y0).attr("width", (n) => n.x1 - n.x0)
     .attr("height", (n) => Math.max(1, n.y1 - n.y0)).style("fill", colourOf);
-  nodes.append("title").text((n) => `${n.label} (${KIND_NOUN[n.kind]})`);
+  nodes.append("title").text((n) => `${fullOf(n)} (${KIND_NOUN[n.kind]})`);
   nodes.append("text").attr("class", "chord-label").attr("dy", "0.35em")
     .attr("x", (n) => (labelLeft(n) ? n.x0 - 6 : n.x1 + 6))
     .attr("y", (n) => (n.y0 + n.y1) / 2)
@@ -99,7 +101,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel) {
     svg.classed("is-hovering", true);
     links.classed("hot", (l) => hot.has(l));
     nodes.classed("hot", (m) => ends.has(m));
-    status.textContent = `${n.label}: ${KIND_NOUN[n.kind]}, ${hot.size} ${hot.size === 1 ? "link" : "links"}`;
+    status.textContent = `${fullOf(n)}: ${KIND_NOUN[n.kind]}, ${hot.size} ${hot.size === 1 ? "link" : "links"}`;
   };
   const leave = () => {
     svg.classed("is-hovering", false);

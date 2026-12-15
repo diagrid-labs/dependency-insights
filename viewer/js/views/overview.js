@@ -3,7 +3,7 @@ import { loadD3 } from "../d3.js";
 import { totals, topPackages } from "../data.js";
 import { landscapeTree } from "../insights.js";
 import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
-import { ellipsize } from "../labels.js";
+import { ellipsize, fitLabels, pkgLabel } from "../labels.js";
 import { format } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
@@ -17,12 +17,17 @@ function catLabel(cat) {
   return [h("span", { class: `cat cat-${cat}`, "aria-hidden": "true" }), CATEGORY_LABELS[cat] ?? cat];
 }
 
+function pkgLink(index, state, r) {
+  const label = pkgLabel(index.packages.get(r.package));
+  return h("a", { href: format({ view: "package", pkg: r.package, eco: state.eco }), title: label.title }, label.text);
+}
+
 function topList(state, index, category) {
   const rows = topPackages(index, category, 10, { ecosystems: state.eco });
   return h("section", {}, h("h3", {}, catLabel(category), " packages used by the most repos"),
     rows.length
       ? h("ol", {}, rows.map((r) => h("li", {},
-        h("a", { href: format({ view: "package", pkg: r.package, eco: state.eco }), title: r.package }, r.name),
+        pkgLink(index, state, r),
         h("span", { class: "n" }, countLabel(r.repoCount)))))
       : h("p", { class: "muted" }, "None in the selected ecosystems."));
 }
@@ -65,7 +70,7 @@ function drawLandscape(d3, figure, state, tree) {
       else zoomTo(focus === d ? d.parent : d);
     });
   circles.append("title").text((d) => {
-    if (leaf(d)) return `${d.data.name} (${d.data.ecosystem}), ${countLabel(d.value)}`;
+    if (leaf(d)) return `${pkgLabel(d.data).title}, ${countLabel(d.value)}`;
     const n = leafCount(d);
     return eco(d)
       ? `${d.data.name}: ${countLabel(n, "package", "packages")}`
@@ -90,7 +95,7 @@ function drawLandscape(d3, figure, state, tree) {
       .style("display", (d) => (d.r * k >= LABEL_MIN_RADIUS && (!cat(d) || inFocus(d)) ? null : "none"))
       .text((d) => {
         const max = Math.floor((2 * d.r * k * 0.9) / (FONT_PX * 0.58));
-        return ellipsize(labelText(d), max);
+        return leaf(d) ? fitLabels([pkgLabel(d.data)], max)[0] : ellipsize(labelText(d), max);
       });
   }
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

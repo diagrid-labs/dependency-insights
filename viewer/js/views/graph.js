@@ -5,15 +5,17 @@
 import { format } from "../state.js";
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
-import { colours, fillOf, hashFor, legend, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
+import { colours, fillOf, hashFor, legend, nodePkgLabel, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
 
 const DOUBLE_CLICK_MS = 250;
 
-function describe(node) {
+function describe(node, index) {
   if (node.kind === "more") return `${node.label}: click to show them`;
-  const parts = [node.label];
+  const label = nodePkgLabel(index, node);
+  const parts = [label ? label.title : node.label];
   if (node.kind === "package") {
-    parts.push(node.ref, node.ecosystem);
+    if (!label) parts.push(node.ref);
+    parts.push(node.ecosystem);
     if (node.versions && node.versions.length) parts.push(node.versions.join(", "));
   } else {
     parts.push("repo");
@@ -84,7 +86,7 @@ export function render(view, state, index, root) {
     for (const n of nodes) {
       els.push({
         group: "nodes",
-        data: { id: n.id, label: n.label, kind: n.kind, shape: shapeOf(n), fill: fillOf(n, c), start: n.id === focus.start },
+        data: { id: n.id, label: nodePkgLabel(index, n)?.text ?? n.label, kind: n.kind, shape: shapeOf(n), fill: fillOf(n, c), start: n.id === focus.start },
       });
     }
     for (const e of edges) {
@@ -156,7 +158,7 @@ export function render(view, state, index, root) {
     });
     cy.on("mouseover", "node", (evt) => {
       const node = nodeById(evt.target.id());
-      if (node) status.textContent = describe(node);
+      if (node) status.textContent = describe(node, index);
     });
     cy.on("mouseout", "node", () => { status.textContent = " "; });
     reset.addEventListener("click", () => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distinctEllipsis, ellipsize, ellipsizeStart, repoLabel, sharedPrefix, columnLabels, clamp } from "../js/labels.js";
+import { distinctEllipsis, ellipsize, ellipsizeStart, repoLabel, sharedPrefix, columnLabels, clamp, pkgLabel, fitLabels, ECOSYSTEM_TAGS, ECOSYSTEM_NAMES } from "../js/labels.js";
 
 test("clamp and ellipsize", () => {
   assert.equal(clamp(5, 1, 3), 3);
@@ -35,4 +35,30 @@ test("columnLabels cuts the shared prefix, then the front", () => {
 });
 test("columnLabels keeps distinct labels distinct when there is no shared prefix", () => {
   assert.deepEqual(columnLabels(["dapr-ext-workflow", "dapr-agents"], 8), ["…orkflow", "…agents"]);
+});
+test("pkgLabel tags Dapr and Diagrid packages by ecosystem", () => {
+  assert.equal(pkgLabel({ id: "pkg:pypi/dapr", ecosystem: "pypi", name: "dapr", category: "dapr", family: "Dapr Python" }).text, "dapr · py");
+  assert.equal(pkgLabel({ id: "pkg:maven/io.dapr.spring/x", ecosystem: "maven", name: "x", category: "dapr", family: "Dapr Spring" }).tag, "java");
+  assert.equal(pkgLabel({ id: "pkg:npm/left-pad", ecosystem: "npm", name: "left-pad", category: "external", family: null }).text, "left-pad");
+});
+test("pkgLabel title has name, family and id", () => {
+  assert.equal(pkgLabel({ id: "pkg:pypi/dapr", ecosystem: "pypi", name: "dapr", category: "dapr", family: "Dapr Python" }).title,
+    "dapr · Dapr Python · pkg:pypi/dapr");
+});
+test("fitLabels keeps the tag when the name is cut", () => {
+  const [out] = fitLabels([{ name: "Dapr.Workflow.Abstractions", tag: ".NET" }], 16);
+  assert.ok(out.length <= 16);
+  assert.ok(out.endsWith(" · .NET"));
+});
+test("fitLabels tells the four dapr packages apart", () => {
+  const out = fitLabels([["dapr", "rust"], ["github.com/dapr/dapr", "go"], ["@dapr/dapr", "js"], ["dapr", "py"]].map(([name, tag]) => ({ name, tag })), 14);
+  assert.equal(new Set(out).size, 4);
+});
+test("fitLabels drops a tag that does not fit, and leaves untagged names alone", () => {
+  assert.deepEqual(fitLabels([{ name: "abcdefghij", tag: ".NET" }], 8), columnLabels(["abcdefghij"], 8));
+  assert.deepEqual(fitLabels([{ name: "left-pad", tag: null }], 20), ["left-pad"]);
+});
+test("ecosystem tag and name maps", () => {
+  assert.equal(ECOSYSTEM_TAGS.nuget, ".NET");
+  assert.equal(ECOSYSTEM_NAMES.pypi, "Python");
 });

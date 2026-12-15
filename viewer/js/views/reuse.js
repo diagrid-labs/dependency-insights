@@ -5,6 +5,7 @@ import { reuseBuckets, sharedCore } from "../insights.js";
 import { format } from "../state.js";
 import { CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { pkgLabel } from "../labels.js";
 import { withChart } from "./with-chart.js";
 
 const BUCKET_LIST_LIMIT = 200;
@@ -14,7 +15,7 @@ const M = { top: 22, right: 8, bottom: 26, left: 8 };
 function packageList(rows, state) {
   return h("ul", { class: "pkg-list" }, rows.map((r) => h("li", {},
     h("span", { class: `cat cat-${r.category}`, title: CATEGORY_LABELS[r.category], "aria-hidden": "true" }),
-    h("a", { href: format({ view: "package", pkg: r.id, eco: state.eco }), title: r.id }, r.name),
+    h("a", { href: format({ view: "package", pkg: r.id, eco: state.eco }), title: pkgLabel(r).title }, pkgLabel(r).text),
     h("span", { class: "muted eco" }, r.ecosystem),
     h("span", { class: "n" }, countLabel(r.repoCount)))));
 }

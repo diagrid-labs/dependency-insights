@@ -5,6 +5,7 @@ import {
   CATEGORIES, CATEGORY_LABELS, checkedCategories, catValue, toggle, countLabel, formatVersions, exportFile, debounce,
 } from "../ui.js";
 import { h } from "../dom.js";
+import { pkgLabel } from "../labels.js";
 
 function download({ filename, type, text }) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -43,9 +44,10 @@ function renderResults(out, state, index) {
         : h("span", { class: "url" }, r.repo),
       h("ul", { class: "matches" }, r.matches.map((m) => {
         const pkg = index.packages.get(m.package);
+        const label = pkg ? pkgLabel(pkg) : { text: m.name, title: m.package };
         return h("li", {},
           h("span", { class: `cat cat-${pkg?.category}`, "aria-hidden": "true" }),
-          h("a", { href: format({ view: "package", pkg: m.package, eco: state.eco }), title: m.package }, m.name),
+          h("a", { href: format({ view: "package", pkg: m.package, eco: state.eco }), title: label.title }, label.text),
           " ", h("span", { class: "versions" }, formatVersions(m.versions)),
           " ", h("span", { class: "how" }, `(${pkg?.ecosystem}, ${how(index, r.repo, m.package)})`));
       }))))));

@@ -13,7 +13,7 @@ import { countLabel } from "../ui.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
-import { clamp, ellipsize } from "../labels.js";
+import { clamp, ellipsize, fitLabels, pkgLabel } from "../labels.js";
 import { withChart } from "./with-chart.js";
 import { networkView, swatchLegend } from "./network.js";
 
@@ -52,7 +52,7 @@ function drawCircle(d3, figure, data, state, status) {
     name: "root",
     children: [
       { name: "Repos", children: [...byOrg].map(([name, rs]) => ({ name, children: rs.map((r) => ({ kind: "repo", id: r.id, name: r.id })) })) },
-      { name: "Packages", children: [...byFamily].map(([name, ps]) => ({ name, children: ps.map((p) => ({ kind: "pkg", id: p.id, name: p.name, family: p.family })) })) },
+      { name: "Packages", children: [...byFamily].map(([name, ps]) => ({ name, children: ps.map((p) => ({ kind: "pkg", id: p.id, name: p.name, family: p.family, ...pkgLabel(p) })) })) },
     ],
   };
   const root = d3.hierarchy(tree);
@@ -71,15 +71,18 @@ function drawCircle(d3, figure, data, state, status) {
   const marks = svg.append("g").selectAll("g").data(leaves).join("g").attr("class", "cl-leaf")
     .attr("transform", (d) => `rotate(${(d.x * 180) / Math.PI - 90}) translate(${d.y})`)
     .attr("tabindex", 0).attr("role", "link")
-    .attr("aria-label", (d) => (d.data.kind === "repo" ? `Repo ${d.data.name}` : `Package ${d.data.name}`));
+    .attr("aria-label", (d) => (d.data.kind === "repo" ? `Repo ${d.data.name}` : `Package ${d.data.text}`));
   marks.append("circle").attr("r", 3).style("fill", colourOf);
-  marks.append("title").text((d) => d.data.name);
+  marks.append("title").text((d) => (d.data.kind === "pkg" ? d.data.title : d.data.name));
   if (roomy) {
     marks.append("text").attr("class", "chord-label").attr("font-size", font).attr("dy", "0.32em")
       .attr("x", (d) => (d.x > Math.PI ? -7 : 7))
       .attr("text-anchor", (d) => (d.x > Math.PI ? "end" : "start"))
       .attr("transform", (d) => (d.x > Math.PI ? "rotate(180)" : null))
-      .text((d) => ellipsize(d.data.name, Math.floor((margin - 10) / (font * 0.58))));
+      .text((d) => {
+        const max = Math.floor((margin - 10) / (font * 0.58));
+        return d.data.kind === "pkg" ? fitLabels([d.data], max)[0] : ellipsize(d.data.name, max);
+      });
   }
 
   const connected = (leaf) => {
@@ -92,7 +95,7 @@ function drawCircle(d3, figure, data, state, status) {
     svg.classed("is-hovering", true);
     lines.classed("hot", (p) => p.s === d || p.t === d);
     marks.classed("hot", (m) => near.has(m));
-    status.textContent = `${d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
+    status.textContent = `${d.data.text ?? d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
   };
   const leave = () => {
     svg.classed("is-hovering", false);
@@ -134,7 +137,7 @@ function clustersView(state, index, body, opts) {
   const nodes = [
     ...data.repos.map((r) => ({ id: r.id, label: r.id.split("/").pop(), title: r.id, kind: "repo", ref: r.id, paint: "var(--muted)" })),
     ...data.packages.map((p) => ({
-      id: p.id, label: p.name, title: `${p.name} (${p.family ?? "Other"})`, kind: "package", ref: p.id,
+      id: p.id, label: pkgLabel(p).text, title: pkgLabel(p).title, kind: "package", ref: p.id,
       paint: familyColour(p.family ?? "Other"),
     })),
   ];

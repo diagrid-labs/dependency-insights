@@ -5,6 +5,7 @@
 //   Versions views           versionSpread
 import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
 import { DAPR_FAMILIES } from "./palette.js";
+import { pkgLabel } from "./labels.js";
 
 const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
 const lower = (s) => s.toLowerCase();
@@ -132,7 +133,7 @@ export function circleData(index, opts = {}) {
   return {
     repos: [...repoIds].map((id) => ({ id, org: index.repos.get(id).org }))
       .sort((a, b) => cmp(a.org, b.org) || cmp(a.id, b.id)),
-    packages: [...pkgs.values()].map((p) => ({ id: p.id, name: p.name, family: p.family }))
+    packages: [...pkgs.values()].map((p) => ({ id: p.id, name: p.name, family: p.family, ecosystem: p.ecosystem, category: p.category }))
       .sort((a, b) => famRank(a.family) - famRank(b.family) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id)),
     lines: uses.map(({ repo, pkg }) => [repo, pkg.id]),
   };
@@ -200,7 +201,13 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
   };
   const rank = { repo: 0, diagrid: 1, dapr: 1, via: 2, external: 3, more: 4 };
   if (!daprChain) rank.dapr = 2;
-  const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind) }))
+  // Package nodes also carry the language tag of Dapr and Diagrid packages, their drawn text and the full tooltip text.
+  const extra = (id, kind) => {
+    if (kind === "repo" || kind === "more") return {};
+    const { tag, text, title } = pkgLabel(index.packages.get(kind === "via" ? id.slice(4) : id));
+    return { tag, text, title };
+  };
+  const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind), ...extra(id, kind) }))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
   const order = new Map(nodes.map((n, i) => [n.id, i]));
   const links = [...linkValues].map(([key, value]) => {

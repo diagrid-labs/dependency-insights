@@ -25,7 +25,7 @@ function networkTab(state, index, body) {
     "Repos, the Diagrid packages they use and the Dapr packages those depend on. A line runs from a repo to a package it uses, and from a Diagrid package to a Dapr package it depends on."));
   return networkView(body, state, {
     nodes: flow.nodes.map((n) => ({
-      id: n.id, label: n.kind === "repo" ? n.label.split("/").pop() : n.label, title: n.label,
+      id: n.id, label: n.kind === "repo" ? n.label.split("/").pop() : n.text ?? n.label, title: n.title ?? n.label,
       kind: n.kind === "repo" ? "repo" : "package", ref: n.id, paint: PAINT[n.kind],
     })),
     edges: flow.links.map((l) => ({ source: l.source, target: l.target })),

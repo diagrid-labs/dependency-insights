@@ -4,7 +4,7 @@
 // on it; click a "+N more" node to show the rest. Text is drawn on the canvas.
 import { format } from "../state.js";
 import { h } from "../dom.js";
-import { colours, fillOf, hashFor, legend, points, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
+import { colours, fillOf, hashFor, legend, nodePkgLabel, points, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
 
 const P5_URL = "https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js";
 const NODE_R = 7;
@@ -25,10 +25,11 @@ function loadP5() {
   return p5Loading;
 }
 
-function describe(node) {
+function describe(node, index) {
   if (node.kind === "more") return `${node.label}: click to show them`;
   if (node.kind === "repo") return `${node.label} · repo · level ${node.level}`;
-  return [node.label, node.ref, node.ecosystem, node.versions?.length ? node.versions.join(", ") : null, `level ${node.level}`].filter((x) => x != null).join(" · ");
+  const label = nodePkgLabel(index, node);
+  return [...(label ? [label.title] : [node.label, node.ref]), node.ecosystem, node.versions?.length ? node.versions.join(", ") : null, `level ${node.level}`].filter((x) => x != null).join(" · ");
 }
 
 // Positions: start in the centre, ring k for level k, nodes in Focus order on each ring.
@@ -63,6 +64,7 @@ export function render(view, state, index, root) {
     return undefined;
   }
   const focus = sharedFocus(index, start, state.eco);
+  const textOf = (n) => nodePkgLabel(index, n)?.text ?? n.label;
   if (!focus.start) {
     root.append(h("p", { class: "notice" }, `No ${start.pkg ? "package" : "repo"} named ${start.pkg ?? start.repo} in the data.`));
     return undefined;
@@ -165,12 +167,12 @@ export function render(view, state, index, root) {
         if (n.id === focus.start) {
           p.textAlign(p.CENTER, p.TOP);
           p.textStyle(p.BOLD);
-          p.text(n.label, pos.x, pos.y + pos.r + 5);
+          p.text(textOf(n), pos.x, pos.y + pos.r + 5);
           p.textStyle(p.NORMAL);
         } else {
           const right = Math.cos(pos.angle) >= 0;
           p.textAlign(right ? p.LEFT : p.RIGHT, p.CENTER);
-          p.text(n.label, pos.x + Math.cos(pos.angle) * (pos.r + 4), pos.y + Math.sin(pos.angle) * (pos.r + 4));
+          p.text(textOf(n), pos.x + Math.cos(pos.angle) * (pos.r + 4), pos.y + Math.sin(pos.angle) * (pos.r + 4));
         }
       }
     };
@@ -179,7 +181,7 @@ export function render(view, state, index, root) {
       const n = hit();
       if ((n && n.id) !== (hover && hover.id)) {
         hover = n;
-        status.textContent = n ? describe(n) : " ";
+        status.textContent = n ? describe(n, index) : " ";
         box.style.cursor = n ? "pointer" : "";
         p.redraw();
       }

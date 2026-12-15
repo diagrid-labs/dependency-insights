@@ -6,15 +6,16 @@ import { DAPR_FAMILIES } from "../palette.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { pkgLabel } from "../labels.js";
 
 const famRank = (f) => { const i = DAPR_FAMILIES.indexOf(f); return i < 0 ? DAPR_FAMILIES.length : i; };
 
-function dotLabel(row, dot) {
+function dotLabel(label, dot) {
   const at = dot.version ?? (dot.spec ? `unpinned (${dot.spec})` : "unpinned");
-  return `${dot.repo}: ${row.name} ${at}`;
+  return `${dot.repo}: ${label.text} ${at}`;
 }
 
-function rowView(row, state, newest) {
+function rowView(row, state, newest, label) {
   const columns = row.versions.map((version) => {
     const dots = row.dots.filter((d) => d.version === version);
     const older = newest != null && version !== newest;
@@ -22,17 +23,17 @@ function rowView(row, state, newest) {
       h("span", { class: "vs-dots" }, dots.map((d) => h("a", {
         class: `vs-dot${older ? " older" : ""}`,
         href: format({ view: "repo", repo: d.repo, eco: state.eco }),
-        title: dotLabel(row, d), "aria-label": dotLabel(row, d),
+        title: dotLabel(label, d), "aria-label": dotLabel(label, d),
       }))),
       h("span", { class: "vs-version" }, version ?? "unpinned"));
   });
   const repos = new Set(row.dots.map((d) => d.repo)).size;
-  const axis = h("ol", { class: "vs-axis", style: `--vs-n:${row.versions.length}`, "aria-label": `Versions of ${row.name}` }, columns);
+  const axis = h("ol", { class: "vs-axis", style: `--vs-n:${row.versions.length}`, "aria-label": `Versions of ${label.text}` }, columns);
   // When the axis is wider than the screen it scrolls on its own, starting at the newest version.
   requestAnimationFrame(() => { axis.scrollLeft = axis.scrollWidth; });
   return h("div", { class: "vs-row" },
     h("div", { class: "vs-name" },
-      h("a", { href: format({ view: "package", pkg: row.id, eco: state.eco }) }, row.name),
+      h("a", { href: format({ view: "package", pkg: row.id, eco: state.eco }), title: label.title }, label.text),
       h("span", { class: "muted" }, ` ${countLabel(repos)}`)),
     axis);
 }
@@ -62,6 +63,6 @@ export function versionsView(state, index, body, { category }) {
       h("span", {}, h("span", { class: "vs-dot older", "aria-hidden": "true" }), "Older version")),
     h("div", { class: `vs vs-${category}` }, order.map((key) => h("section", {},
       key ? h("h3", { class: "vs-family" }, key) : null,
-      groups.get(key).map((row) => rowView(row, state, newestOf(row)))))));
+      groups.get(key).map((row) => rowView(row, state, newestOf(row), pkgLabel(index.packages.get(row.id))))))));
   return undefined;
 }

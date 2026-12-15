@@ -6,6 +6,7 @@ import { format } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, checkedEcosystems } from "../ui.js";
 import { h } from "../dom.js";
 import { picker } from "./picker.js";
+import { pkgLabel } from "../labels.js";
 
 // One shape per ecosystem. Names are Cytoscape.js shape names; points() gives the same
 // outline in unit coordinates (-1..1, y down) for the canvas legend and the p5 view.
@@ -82,6 +83,12 @@ export function fillOf(node, c) {
   return c.surface;
 }
 
+// The package label of a Focus node ({ name, tag, text, title }), or null for repos and "more" nodes.
+export function nodePkgLabel(index, node) {
+  const pkg = node.kind === "package" ? index.packages.get(node.ref) : null;
+  return pkg ? pkgLabel(pkg) : null;
+}
+
 // The start of the graph views: pkg if set, else repo.
 export function startOf(state) {
   if (state.pkg) return { pkg: state.pkg };
@@ -126,7 +133,7 @@ export function startPickers(view, state, index) {
     placeholder: "Name or purl, e.g. Dapr.Workflow",
     value: state.pkg ?? "",
     options: [...index.packages.values()].filter((p) => allowed.has(p.ecosystem))
-      .sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => ({ value: p.id, label: p.name })),
+      .sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => ({ value: p.id, label: pkgLabel(p).text })),
     resolve: (text) => resolvePackage(index, text),
     onPick: (ids) => {
       if (ids.length === 1) { goPkg(ids[0]); return; }
