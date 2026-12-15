@@ -75,7 +75,7 @@ Open `http://localhost:8000/viewer/`. The viewer has ten views:
 
 The Dapr and Diagrid views count direct uses only. Turn on **Include indirect uses** to also count repos that reach a package through another package.
 
-Colours follow the entity: each package family and ecosystem keeps the same colour in every view, in light and dark mode. The colours come from one fixed set of eight slots in `viewer/styles.css`; anything beyond the eighth is grey.
+Colours follow the entity: each package family and ecosystem keeps the same colour in every view, in light and dark mode. The colours come from one fixed set of eight slots in `viewer/styles.css`. Slots 1 and 2 are the Dapr and Diagrid category colours, so ecosystems use slots 3 to 8 (GitHub Actions is grey) and Dapr families use slot 1 and then 3 to 8 (Dapr Rust is grey). Anything without a slot is grey.
 
 The current view, search and filters are kept in the URL, so any view can be bookmarked or shared. The ecosystem filter leaves out GitHub Actions by default; turn it on to include them.
 

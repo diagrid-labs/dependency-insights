@@ -7,6 +7,7 @@ import { diagridFlow } from "../insights.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { clamp, repoLabel, columnLabels, distinctEllipsis } from "../labels.js";
 import { withChart } from "./with-chart.js";
 
 const KIND_COLOUR = { repo: "var(--muted)", diagrid: "var(--cat-diagrid)", dapr: "var(--cat-dapr)" };
@@ -18,8 +19,6 @@ const columnOf = (n) => COLUMN[n.kind];
 const NODE_WIDTH = 12;
 const NODE_GAP = 8;
 const ROW_HEIGHT = 20;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const ellipsize = (text, max) => (text.length <= max ? text : max < 2 ? "" : `${text.slice(0, max - 1)}…`);
 const load = () => Promise.all([loadD3(), loadSankey()]);
 
 // Links reachable from a node in one direction: "sourceLinks" walks to the right, "targetLinks" to the left.
@@ -45,7 +44,18 @@ function drawSankey(libs, figure, flow, state, status) {
   const graph = layout({ nodes: flow.nodes.map((n) => ({ ...n })), links: flow.links.map((l) => ({ ...l })) });
   const colourOf = (n) => KIND_COLOUR[n.kind];
   const sideRoom = margin.left - 10;
-  const maxChars = Math.max(6, Math.floor(sideRoom / 6.2));
+  const charsFor = (room) => Math.max(6, Math.floor(room / 6.2));
+  // Drawn text only; the full label is in the tooltip. Repos drop their org, and package labels drop the
+  // prefix their column shares, so that narrow labels still differ from each other.
+  const display = new Map();
+  for (const kind of ["repo", "diagrid", "dapr"]) {
+    const column = graph.nodes.filter((n) => n.kind === kind);
+    if (!column.length) continue;
+    const room = kind === "diagrid" ? width - margin.right - column[0].x1 - 10 : sideRoom;
+    const labels = column.map((n) => n.label);
+    const drawn = kind === "repo" ? distinctEllipsis(labels.map(repoLabel), charsFor(room)) : columnLabels(labels, charsFor(room));
+    drawn.forEach((text, i) => display.set(column[i].id, text));
+  }
 
   const svg = d3.select(figure).insert("svg", "figcaption")
     .attr("viewBox", [0, 0, width, height]).attr("class", "sankey-svg")
@@ -66,7 +76,7 @@ function drawSankey(libs, figure, flow, state, status) {
     .attr("x", (n) => (labelLeft(n) ? n.x0 - 6 : n.x1 + 6))
     .attr("y", (n) => (n.y0 + n.y1) / 2)
     .attr("text-anchor", (n) => (labelLeft(n) ? "end" : "start"))
-    .text((n) => ellipsize(n.label, n.kind === "diagrid" ? Math.max(6, Math.floor((width - margin.right - n.x1 - 10) / 6.2)) : maxChars));
+    .text((n) => display.get(n.id));
 
   const enter = (event, n) => {
     const hot = pathLinks(n, "sourceLinks");
@@ -96,7 +106,7 @@ function drawSankey(libs, figure, flow, state, status) {
 function legend() {
   const item = (kind, text) => h("span", {},
     h("span", { class: "swatch-fill", style: `background:${KIND_COLOUR[kind]}`, "aria-hidden": "true" }), text);
-  return h("div", { class: "legend", "aria-label": "Column colours" },
+  return h("div", { class: "legend", role: "group", "aria-label": "Column colours" },
     item("repo", "Repos"), item("diagrid", "Diagrid packages"), item("dapr", "Dapr packages"));
 }
 

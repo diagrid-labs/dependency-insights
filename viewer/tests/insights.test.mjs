@@ -99,3 +99,64 @@ test("diagridFlow follows version-matched links one hop", () => {
 test("diagridFlow empty under an npm-only filter", () => {
   assert.deepEqual(diagridFlow(ix, { ecosystems: ["npm"] }), { nodes: [], links: [] });
 });
+
+// ---- ecosystem filter and indirect flow regressions ----
+
+const NPM = { ecosystems: ["npm"] };
+
+test("an npm-only filter leaves npm usage and no Dapr data", () => {
+  // npm has one package, left-pad (external), used by o1/b and o2/d.
+  assert.deepEqual(fingerprints(ix, NPM), [
+    { repo: "o1/b", total: 1, byEcosystem: { npm: 1 }, diagrid: false, dapr: false },
+    { repo: "o2/d", total: 1, byEcosystem: { npm: 1 }, diagrid: false, dapr: false }]);
+  assert.deepEqual(reuseBuckets(ix, NPM).map((b) => [b.label, b.count, b.packages]),
+    [["1", 0, []], ["2", 1, ["pkg:npm/left-pad"]], ["3–4", 0, []], ["5–9", 0, []], ["10–19", 0, []], ["20+", 0, []]]);
+  assert.deepEqual(sharedCore(ix, { ...NPM, minRepos: 2 }), {
+    ours: [],
+    external: [{ id: "pkg:npm/left-pad", name: "left-pad", category: "external", ecosystem: "npm", repoCount: 2 }],
+    externalTotal: 1,
+  });
+  assert.deepEqual(packageChord(ix, "Dapr .NET", NPM), { names: [], ids: [], repoCounts: [], repos: [], matrix: [] });
+  assert.deepEqual(groupChord(ix, NPM), { groups: [], families: [], links: [] });
+  assert.deepEqual(circleData(ix, NPM), { repos: [], packages: [], lines: [] });
+});
+
+// o2/d uses the Diagrid package only through another package, so only `indirect` shows it.
+const indirectIx = buildIndex({
+  ...fixture,
+  uses: [...fixture.uses, { repo: "o2/d", package: "pkg:pypi/diagrid", version: "1.0", versionSpec: null, direct: false, source: "sbom" }],
+});
+
+test("diagridFlow adds repos that use a Diagrid package indirectly only when asked", () => {
+  assert.deepEqual(diagridFlow(indirectIx).nodes.filter((n) => n.kind === "repo").map((n) => n.id), ["o1/a"]);
+  const f = diagridFlow(indirectIx, { indirect: true });
+  assert.deepEqual(f.nodes.map((n) => [n.kind, n.id]), [
+    ["repo", "o1/a"], ["repo", "o2/d"], ["diagrid", "pkg:pypi/diagrid"], ["dapr", "pkg:pypi/dapr"], ["dapr", "pkg:pypi/dapr-agents"]]);
+  assert.deepEqual(f.links, [
+    { source: "o1/a", target: "pkg:pypi/diagrid", value: 1 },
+    { source: "o2/d", target: "pkg:pypi/diagrid", value: 1 },
+    { source: "pkg:pypi/diagrid", target: "pkg:pypi/dapr", value: 2 },
+    { source: "pkg:pypi/diagrid", target: "pkg:pypi/dapr-agents", value: 2 }]);
+});
+
+test("diagridFlow with indirect on the plain fixture", () => {
+  assert.deepEqual(diagridFlow(ix, { indirect: true }), diagridFlow(ix));
+});
+
+test("groupChord keeps a multi-repo group unmerged", () => {
+  const repo = (id, language) => ({ id, org: "org", url: `https://github.com/${id}`, language, ref: "main", sha: id, status: "ok" });
+  const use = (r, p) => ({ repo: r, package: p, version: "1", versionSpec: null, direct: true, source: "sbom" });
+  const small = buildIndex({
+    ...fixture,
+    orgs: ["org"],
+    repos: [repo("org/a", "Go"), repo("org/b", "Go"), repo("org/c", "Rust")],
+    packages: [{ id: "pkg:golang/dapr", ecosystem: "golang", name: "dapr", category: "dapr", family: "Dapr Go" }],
+    uses: [use("org/a", "pkg:golang/dapr"), use("org/b", "pkg:golang/dapr"), use("org/c", "pkg:golang/dapr")],
+    links: [],
+  });
+  assert.deepEqual(groupChord(small), {
+    groups: [{ name: "org · Go", repos: ["org/a", "org/b"] }, { name: "org · other", repos: ["org/c"] }],
+    families: ["Dapr Go"],
+    links: [{ group: "org · Go", family: "Dapr Go", value: 2 }, { group: "org · other", family: "Dapr Go", value: 1 }],
+  });
+});

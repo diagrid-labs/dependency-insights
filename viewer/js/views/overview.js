@@ -2,7 +2,8 @@
 import { loadD3 } from "../d3.js";
 import { totals, topPackages } from "../data.js";
 import { landscapeTree } from "../insights.js";
-import { ECOSYSTEM_ORDER, slotFor, colourVar } from "../palette.js";
+import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
+import { ellipsize } from "../labels.js";
 import { format } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
@@ -29,7 +30,7 @@ function topList(state, index, category) {
 const LABEL_MIN_RADIUS = 18; // px at the current zoom
 const FONT_PX = 11;
 
-const ellipsize = (text, max) => (text.length <= max ? text : max < 2 ? "" : `${text.slice(0, max - 1)}…`);
+const ecoColour = (name) => colourVar(slotFor(name, ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS));
 
 function leafCount(node) {
   return node.leaves().length;
@@ -50,13 +51,14 @@ function drawLandscape(d3, figure, state, tree) {
 
   const nodes = root.descendants().filter((d) => d.depth > 0);
   const eco = (d) => d.depth === 1;
+  const cat = (d) => d.depth === 2;
   const leaf = (d) => d.depth === 3;
   const circleClass = (d) => (eco(d) ? "ls-eco" : leaf(d) ? `ls-pkg ls-pkg-${d.data.category}` : "ls-cat");
 
   const circles = g.selectAll("circle").data(nodes).join("circle")
     .attr("class", circleClass)
     .attr("cx", (d) => d.x).attr("cy", (d) => d.y).attr("r", (d) => d.r)
-    .style("stroke", (d) => (eco(d) ? colourVar(slotFor(d.data.name, ECOSYSTEM_ORDER)) : null))
+    .style("stroke", (d) => (eco(d) ? ecoColour(d.data.name) : null))
     .on("click", (event, d) => {
       event.stopPropagation();
       if (leaf(d)) location.hash = format({ view: "package", pkg: d.data.id, eco: state.eco });
@@ -70,20 +72,25 @@ function drawLandscape(d3, figure, state, tree) {
       : `${CATEGORY_LABELS[d.data.category] ?? d.data.name} in ${d.parent.data.name}: ${countLabel(n, "package", "packages")}`;
   });
 
-  const labelled = nodes.filter((d) => eco(d) || leaf(d));
-  const labels = g.selectAll("text").data(labelled).join("text")
-    .attr("class", (d) => (eco(d) ? "ls-label ls-label-eco" : "ls-label"))
+  const labels = g.selectAll("text").data(nodes).join("text")
+    .attr("class", (d) => (leaf(d) ? "ls-label" : "ls-label ls-label-eco"))
     .attr("x", (d) => d.x);
+  // Category circles are labelled once the focus is their ecosystem or deeper; at the root their
+  // label would sit on top of the ecosystem label.
+  const inFocus = (d) => focus === d.parent || focus === d || focus.parent === d.parent;
+  const labelText = (d) => (leaf(d) ? d.data.name
+    : eco(d) ? `${d.data.name} · ${leafCount(d)}`
+      : `${CATEGORY_LABELS[d.data.category] ?? d.data.name} · ${leafCount(d)}`);
 
   let focus = root;
   function paintLabels(k) {
     labels.attr("font-size", FONT_PX / k)
-      .attr("y", (d) => (eco(d) ? d.y - d.r + (FONT_PX + 3) / k : d.y))
-      .attr("dy", (d) => (eco(d) ? null : `${0.35 * FONT_PX / k}`))
-      .style("display", (d) => (d.r * k >= LABEL_MIN_RADIUS ? null : "none"))
+      .attr("y", (d) => (leaf(d) ? d.y : d.y - d.r + (FONT_PX + 3) / k))
+      .attr("dy", (d) => (leaf(d) ? `${0.35 * FONT_PX / k}` : null))
+      .style("display", (d) => (d.r * k >= LABEL_MIN_RADIUS && (!cat(d) || inFocus(d)) ? null : "none"))
       .text((d) => {
         const max = Math.floor((2 * d.r * k * 0.9) / (FONT_PX * 0.58));
-        return ellipsize(eco(d) ? `${d.data.name} · ${leafCount(d)}` : d.data.name, max);
+        return ellipsize(labelText(d), max);
       });
   }
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -105,7 +112,7 @@ function landscapeSection(state, index) {
   const legend = h("div", { class: "legend" },
     ...["diagrid", "dapr", "external"].map((c) => h("span", {}, catLabel(c))),
     ...[...new Set(tree.children.map((e) => e.name))].map((e) => h("span", {},
-      h("span", { class: "ring", style: `border-color:${colourVar(slotFor(e, ECOSYSTEM_ORDER))}`, "aria-hidden": "true" }), e)));
+      h("span", { class: "ring", style: `border-color:${ecoColour(e)}`, "aria-hidden": "true" }), e)));
   const section = h("section", {}, h("h3", {}, "Landscape"),
     h("p", { class: "muted" }, "One circle per package, sized by the number of repos that use it."),
     legend, figure);

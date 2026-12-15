@@ -1,16 +1,18 @@
 // Repos: one row per repo with a stacked bar of its packages per ecosystem.
-// The scale is shared across rows, so bar length compares repos. Log scale is the log=1 hash key.
+// The scale is shared across rows, so bar length compares repos. Log scale is the log=1 hash key;
+// it sets the length of the whole bar and the ecosystem segments split that length in proportion.
 import { loadD3 } from "../d3.js";
 import { fingerprints } from "../insights.js";
-import { ECOSYSTEM_ORDER, slotFor, colourVar } from "../palette.js";
+import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { withChart } from "./with-chart.js";
 
 const BAR_HEIGHT = 14;
 const GAP = 2;
 
-const ecoColour = (eco) => colourVar(slotFor(eco, ECOSYSTEM_ORDER));
+const ecoColour = (eco) => colourVar(slotFor(eco, ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS));
 
 // Ecosystems in palette order first, then any others alphabetically.
 function ecoSegments(byEcosystem) {
@@ -28,11 +30,12 @@ function drawBars(d3, list, rows, log) {
   slots.forEach((slot, i) => {
     const row = rows[i];
     const segs = ecoSegments(row.byEcosystem);
+    const length = x(row.total);
     let sum = 0;
     const placed = segs.map((s, j) => {
-      const x0 = x(sum);
+      const x0 = (length * sum) / row.total;
       sum += s.n;
-      const w = x(sum) - x0 - (j < segs.length - 1 ? GAP : 0);
+      const w = (length * sum) / row.total - x0 - (j < segs.length - 1 ? GAP : 0);
       return { ...s, x0, w: Math.max(1, w) };
     });
     const svg = d3.select(slot).selectAll("svg").data([0]).join("svg")
@@ -75,21 +78,8 @@ export function render(view, state, index, root) {
     h("span", { class: "fp-marks" },
       r.diagrid ? h("span", { class: "cat cat-diagrid", title: "Uses Diagrid packages" }, h("span", { class: "visually-hidden" }, "Diagrid")) : null,
       r.dapr ? h("span", { class: "cat cat-dapr", title: "Uses Dapr packages" }, h("span", { class: "visually-hidden" }, "Dapr")) : null))));
-  root.append(list);
+  const box = h("div", {}, list);
+  root.append(box);
 
-  let disposed = false;
-  let observer = null;
-  loadD3().then((d3) => {
-    if (disposed) return;
-    const draw = () => drawBars(d3, list, rows, state.log);
-    draw();
-    if (typeof ResizeObserver === "function") {
-      let last = list.clientWidth;
-      observer = new ResizeObserver(() => { if (list.clientWidth !== last) { last = list.clientWidth; draw(); } });
-      observer.observe(list);
-    }
-  }).catch((err) => {
-    if (!disposed) root.prepend(h("p", { class: "notice" }, `Could not load D3 for the bars: ${err.message}`));
-  });
-  return () => { disposed = true; observer?.disconnect(); };
+  return withChart(box, "D3", "bars", loadD3, (d3) => drawBars(d3, list, rows, state.log));
 }

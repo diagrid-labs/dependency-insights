@@ -1,4 +1,7 @@
-// Pure data functions for the Landscape, Repos and Reuse views. No DOM.
+// Pure data functions for the views built on the index. No DOM.
+//   Overview, Repos, Reuse   landscapeTree, fingerprints, reuseBuckets, sharedCore
+//   Dapr tab                 familyChord, packageChord, groupChord, circleData (and repoGroup)
+//   Diagrid tab              diagridFlow
 import { ecoAllowed, dependenciesOf } from "./data.js";
 import { DAPR_FAMILIES } from "./palette.js";
 

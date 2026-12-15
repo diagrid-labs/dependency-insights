@@ -6,18 +6,17 @@
 // The sub-view and the drilled-down family are URL keys (sub, family); "indirect" adds transitive uses.
 import { loadD3 } from "../d3.js";
 import { familyChord, packageChord, groupChord, circleData } from "../insights.js";
-import { DAPR_FAMILIES, slotFor, colourVar } from "../palette.js";
+import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { drawHeatmap } from "./heatmap.js";
 import { h } from "../dom.js";
+import { clamp, ellipsize, narrowGroupNames } from "../labels.js";
 import { withChart } from "./with-chart.js";
 
 const SUBS = [["families", "Families"], ["groups", "Repo groups"], ["circle", "Circle"], ["table", "Table"]];
 const REPO_LIST_LIMIT = 40;
-const familyColour = (name) => colourVar(slotFor(name, DAPR_FAMILIES));
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const ellipsize = (text, max) => (text.length <= max ? text : max < 2 ? "" : `${text.slice(0, max - 1)}…`);
+const familyColour = (name) => colourVar(slotFor(name, DAPR_FAMILIES, DAPR_FAMILY_SLOTS));
 const hashFor = (state, changes) => format({ ...state, ...changes });
 
 // Runs draw(d3) once D3 has loaded and again whenever the box changes width.
@@ -30,13 +29,14 @@ function repoNames(repos) {
   return repos.length > REPO_LIST_LIMIT ? `${shown} and ${repos.length - REPO_LIST_LIMIT} more` : shown;
 }
 
-// Chord diagram with a label per arc. spec: { matrix, labels: [{name, count, title}], arcFill(i),
+// Chord diagram with a label per arc. spec: { matrix, labels: [{name, narrow?, count, title}], arcFill(i),
 // ribbonFill(chord), sortGroups, centreOn, enter(i), leave(), select(i), canSelect(i), aria }.
-// centreOn: number of leading arcs to centre on the top of the circle.
+// centreOn: number of leading arcs to centre on the top of the circle. `narrow` is the drawn text on a
+// narrow chart; the title always has the full name.
 function drawChord(d3, figure, spec) {
   d3.select(figure).selectAll("svg").remove();
   const width = clamp(figure.clientWidth || 640, 280, 760);
-  const margin = Math.round(width * 0.24);
+  const margin = Math.round(width * (width < 520 ? 0.3 : 0.24));
   const outer = width / 2 - margin;
   const inner = outer - 14;
   const layout = d3.chord().padAngle(0.04).sortSubgroups(d3.descending);
@@ -78,7 +78,7 @@ function drawChord(d3, figure, spec) {
     .each(function eachLabel(g) {
       const l = spec.labels[g.index];
       const text = d3.select(this);
-      text.append("tspan").text(ellipsize(l.name, maxChars));
+      text.append("tspan").text(ellipsize(withCount ? l.name : (l.narrow ?? l.name), maxChars));
       if (withCount) text.append("tspan").attr("class", "muted").text(` ${l.count}`);
     });
 
@@ -173,8 +173,10 @@ function groupsView(state, index, body, opts) {
     matrix[fi.get(l.family)][gi.get(l.group)] = l.value;
     familyTotal.set(l.family, familyTotal.get(l.family) + l.value);
   }
+  const groupNames = data.groups.map((g) => g.name);
+  const narrowNames = narrowGroupNames(groupNames);
   const labels = [
-    ...arcLabels(data.groups.map((g) => g.name), data.groups.map((g) => g.repos.length)),
+    ...arcLabels(groupNames, data.groups.map((g) => g.repos.length)).map((l, i) => ({ ...l, narrow: narrowNames[i] })),
     ...arcLabels(data.families, data.families.map((f) => familyTotal.get(f))),
   ];
   const box = diagramBox("Repo groups are on the top, families on the bottom. Select a group to list its repos, a family to see its packages.");
@@ -259,7 +261,7 @@ function drawCircle(d3, figure, data, state, status) {
     svg.classed("is-hovering", true);
     lines.classed("hot", (p) => p.s === d || p.t === d);
     marks.classed("hot", (m) => near.has(m));
-    status.textContent = `${d.data.name}: ${near.size - 1} ${d.data.kind === "repo" ? "packages" : "repos"}`;
+    status.textContent = `${d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
   };
   const leave = () => {
     svg.classed("is-hovering", false);
@@ -282,7 +284,7 @@ function circleLegend(data) {
   const present = new Set(data.packages.map((p) => p.family ?? "Other"));
   const known = DAPR_FAMILIES.filter((f) => present.has(f));
   const rest = [...present].filter((f) => !DAPR_FAMILIES.includes(f)).sort();
-  return h("div", { class: "legend", "aria-label": "Package family colours" },
+  return h("div", { class: "legend", role: "group", "aria-label": "Package family colours" },
     [...known, ...rest].map((f) => h("span", {},
       h("span", { class: "swatch-fill", style: `background:${familyColour(f)}`, "aria-hidden": "true" }), f)));
 }
@@ -307,7 +309,7 @@ function tableView(state, index, body) {
       + "Select a repo or a package name to open it."),
     h("div", { class: "legend" },
       h("span", {}, h("span", { class: "swatch direct" }), "direct dependency"),
-      h("span", {}, h("span", { class: "swatch indirect" }), "indirect dependency (lighter, italic, dashed border)"),
+      state.indirect ? h("span", {}, h("span", { class: "swatch indirect" }), "indirect dependency (lighter, italic, dashed border)") : null,
       h("span", {}, h("code", {}, "?"), " version not resolved"),
       catLabel("diagrid", "Diagrid"), catLabel("dapr", "Dapr")),
     heat);

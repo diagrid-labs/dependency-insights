@@ -5,6 +5,7 @@ import { reuseBuckets, sharedCore } from "../insights.js";
 import { format } from "../state.js";
 import { CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { withChart } from "./with-chart.js";
 
 const BUCKET_LIST_LIMIT = 200;
 const HEIGHT = 220;
@@ -85,6 +86,9 @@ export function render(view, state, index, root) {
     selected = selected === label ? null : label;
     renderBucket();
     redraw();
+    // The redraw replaced the bar that had focus; give focus to the new bar for the same bucket.
+    const i = buckets.findIndex((b) => b.label === label);
+    chartBox.querySelectorAll(".reuse-bar")[i]?.focus();
   }
 
   function renderCore() {
@@ -110,19 +114,8 @@ export function render(view, state, index, root) {
     chartBox.append(h("p", { class: "muted" }, "No packages in the selected ecosystems."));
     return;
   }
-  let disposed = false;
-  let observer = null;
-  loadD3().then((d3) => {
-    if (disposed) return;
+  return withChart(chartBox, "D3", "chart", loadD3, (d3) => {
     redraw = () => drawChart(d3, chartBox, buckets, selected, onSelect);
     redraw();
-    if (typeof ResizeObserver === "function") {
-      let last = chartBox.clientWidth;
-      observer = new ResizeObserver(() => { if (chartBox.clientWidth !== last) { last = chartBox.clientWidth; redraw(); } });
-      observer.observe(chartBox);
-    }
-  }).catch((err) => {
-    if (!disposed) chartBox.append(h("p", { class: "notice" }, `Could not load D3 for the chart: ${err.message}`));
   });
-  return () => { disposed = true; observer?.disconnect(); };
 }
