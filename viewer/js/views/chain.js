@@ -6,6 +6,7 @@ import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
+import { chainFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 
 const KIND_COLOUR = {
@@ -38,7 +39,8 @@ function pathLinks(node, direction, found = new Set()) {
   return found;
 }
 
-function drawSankey(libs, figure, flow, state, status, ariaLabel) {
+// Returns apply(): re-lights the chain from getFind() unless the pointer is on a node.
+function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind) {
   const [d3, { sankey, sankeyLinkHorizontal }] = libs;
   d3.select(figure).selectAll("svg").remove();
   const present = new Set(flow.nodes.map((n) => columnKind(n.kind)));
@@ -93,20 +95,28 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel) {
     .attr("text-anchor", (n) => (labelLeft(n) ? "end" : "start"))
     .text((n) => display.get(n.id));
 
-  const enter = (event, n) => {
-    const hot = pathLinks(n, "sourceLinks");
-    pathLinks(n, "targetLinks", hot);
-    const ends = new Set([n]);
+  // One light for hover and find: the paths through every node in `ids` (both ways), the rest fades.
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const light = (ids) => {
+    const picked = ids ? [...ids].map((id) => byId.get(id)).filter(Boolean) : [];
+    const hot = new Set();
+    const ends = new Set(picked);
+    for (const n of picked) { pathLinks(n, "sourceLinks", hot); pathLinks(n, "targetLinks", hot); }
     for (const l of hot) { ends.add(l.source); ends.add(l.target); }
-    svg.classed("is-hovering", true);
+    svg.classed("is-hovering", picked.length > 0);
     links.classed("hot", (l) => hot.has(l));
     nodes.classed("hot", (m) => ends.has(m));
-    status.textContent = `${fullOf(n)}: ${KIND_NOUN[n.kind]}, ${hot.size} ${hot.size === 1 ? "link" : "links"}`;
+    return hot.size;
+  };
+  let hovered = false;
+  const enter = (event, n) => {
+    hovered = true;
+    const count = light(new Set([n.id]));
+    status.textContent = `${fullOf(n)}: ${KIND_NOUN[n.kind]}, ${count} ${count === 1 ? "link" : "links"}`;
   };
   const leave = () => {
-    svg.classed("is-hovering", false);
-    links.classed("hot", false);
-    nodes.classed("hot", false);
+    hovered = false;
+    light(getFind());
     status.textContent = "";
   };
   const open = (n) => {
@@ -117,6 +127,9 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel) {
   };
   nodes.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, n) => open(n))
     .on("keydown", (event, n) => { if (event.key === "Enter") open(n); });
+  const apply = () => { if (!hovered) light(getFind()); };
+  apply();
+  return apply;
 }
 
 // One swatch per node kind drawn.
@@ -129,10 +142,23 @@ function legend(flow) {
 }
 
 // Appends the chain (intro, figure, status line, legend) to body and returns a dispose function.
-export function chainView(body, flow, state, { intro, ariaLabel, what }) {
+export function chainView(body, flow, state, index, { intro, ariaLabel, what }) {
   const figure = h("figure", { class: "chord sankey" },
     h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Select one to open it."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
   body.append(h("p", { class: "muted" }, intro), figure, status, legend(flow));
-  return withChart(figure, "D3 and d3-sankey", what, load, (libs) => drawSankey(libs, figure, flow, state, status, ariaLabel));
+  // The find set comes from the flow, so the count is right before the chart has loaded.
+  let findSet = null;
+  let apply = null;
+  const setFind = (text) => {
+    findSet = chainFindSet(findMatches(index, text, { ecosystems: state.eco }), flow.nodes);
+    reportMatches(findSet ? new Set([...findSet].map((id) => (id.startsWith("via:") ? id.slice(4) : id))).size : null);
+    apply?.();
+  };
+  setFind(state.find);
+  const offFind = onFind(setFind);
+  const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
+    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, () => findSet);
+  });
+  return () => { offFind(); stop(); };
 }

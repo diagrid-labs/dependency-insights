@@ -276,6 +276,9 @@ ol.chain li + li::before { content: "›"; margin: 0 0.45rem; color: var(--muted
 .fp-marks { display: flex; gap: 0.3rem; }
 .fp-marks .cat { margin-right: 0; width: 0.9em; height: 0.9em; }
 
+/* Find fades: the same opacity the chart hovers fade to */
+.fp-row.dim, .vs-row.dim, .vs-dot.dim, .reuse-bar.dim, .pkg-list li.dim, .ls-dim { opacity: 0.3; }
+
 /* Reuse */
 .reuse { margin: 0; max-width: 720px; }
 .reuse-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }

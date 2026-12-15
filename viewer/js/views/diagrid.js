@@ -63,7 +63,7 @@ export function render(view, state, index, root) {
   if (!flow.nodes.some((n) => n.kind === "dapr")) {
     body.append(h("p", { class: "muted" }, "No Diagrid package here depends on a Dapr package."));
   }
-  return chainView(body, flow, state, {
+  return chainView(body, flow, state, index, {
     intro: "Repos on the left, the Diagrid packages they use next, the Dapr packages those depend on, "
       + "at the version the repo uses, and on the right the external packages the Diagrid packages build on.",
     ariaLabel: "Repos, the Diagrid packages they use, the Dapr packages those depend on and the external packages they build on",

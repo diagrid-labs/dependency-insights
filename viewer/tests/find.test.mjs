@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood } from "../js/find.js";
+import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litRepos, chainFindSet, litBuckets, versionsLit, dotKey } from "../js/find.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -47,4 +47,49 @@ test("closedNeighbourhood adds the nodes joined by an edge", () => {
   const edges = [{ from: "a", to: "b" }, { from: "c", to: "a" }, { from: "d", to: "e" }];
   assert.deepEqual([...closedNeighbourhood(new Set(["a"]), edges)].sort(), ["a", "b", "c"]);
   assert.deepEqual([...closedNeighbourhood(new Set(["a", "d"]), edges)].sort(), ["a", "b", "c", "d", "e"]);
+});
+
+test("litPackages and litRepos follow the uses both ways", () => {
+  const m = findMatches(ix, "o2/");
+  const pkgs = litPackages(ix, m);
+  for (const repo of m.repos) for (const u of ix.usesByRepo.get(repo) || []) assert.ok(pkgs.has(u.package));
+  const m2 = findMatches(ix, "dapr .net");
+  const repos = litRepos(ix, m2);
+  for (const p of m2.packages) for (const u of ix.usesByPkg.get(p) || []) assert.ok(repos.has(u.repo));
+  for (const r of m2.repos) assert.ok(repos.has(r));
+  assert.equal(litPackages(ix, null), null);
+  assert.equal(litRepos(ix, null), null);
+});
+test("chainFindSet matches a package in its column and its via node", () => {
+  const nodes = [
+    { id: "o2/d", kind: "repo" }, { id: "o1/a", kind: "repo" },
+    { id: "pkg:nuget/dapr.client", kind: "dapr" }, { id: "via:pkg:nuget/dapr.client", kind: "via" },
+    { id: "via:pkg:nuget/other", kind: "via" }, { id: "more:external", kind: "more" },
+  ];
+  assert.deepEqual([...chainFindSet(findMatches(ix, "o2/"), nodes)], ["o2/d"]);
+  assert.deepEqual([...chainFindSet(findMatches(ix, "dapr .net"), nodes)].sort(), ["pkg:nuget/dapr.client", "via:pkg:nuget/dapr.client"]);
+  assert.equal(chainFindSet(null, nodes), null);
+});
+test("litBuckets names the buckets holding a lit package", () => {
+  const buckets = [{ label: "1", packages: ["a", "b"] }, { label: "2", packages: ["c"] }, { label: "3", packages: [] }];
+  assert.deepEqual([...litBuckets(buckets, new Set(["c", "z"]))], ["2"]);
+  assert.equal(litBuckets(buckets, new Set()).size, 0);
+  assert.equal(litBuckets(buckets, null), null);
+});
+test("versionsLit lights a matched package's row and a matched repo's dots", () => {
+  const rows = [
+    { id: "p1", dots: [{ repo: "r1", version: "1" }, { repo: "r2", version: "2" }] },
+    { id: "p2", dots: [{ repo: "r1", version: "1" }, { repo: "r3", version: null }] },
+    { id: "p3", dots: [{ repo: "r2", version: "1" }, { repo: "r3", version: "1" }] },
+  ];
+  const byPkg = versionsLit(rows, { repos: new Set(), packages: new Set(["p1"]) });
+  assert.deepEqual([...byPkg.rows], ["p1"]);
+  assert.equal(byPkg.dots.size, 2);
+  assert.equal(byPkg.count, 1);
+  const byRepo = versionsLit(rows, { repos: new Set(["r1"]), packages: new Set() });
+  assert.deepEqual([...byRepo.rows].sort(), ["p1", "p2"]);
+  assert.deepEqual([...byRepo.dots].sort(), [dotKey("p1", "r1", "1"), dotKey("p2", "r1", "1")].sort());
+  assert.equal(byRepo.count, 1);
+  assert.equal(versionsLit(rows, { repos: new Set(["zz"]), packages: new Set() }).rows.size, 0);
+  assert.equal(versionsLit(rows, null), null);
 });

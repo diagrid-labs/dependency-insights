@@ -14,6 +14,7 @@ import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize, fitLabels, pkgLabel } from "../labels.js";
+import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 import { networkView, swatchLegend } from "./network.js";
 
@@ -36,7 +37,8 @@ const emptyState = (msg) => h("p", { class: "muted" }, msg);
 
 // ---- Circle ----
 
-function drawCircle(d3, figure, data, state, status) {
+// Returns apply(): re-lights the circle from getFind() unless the pointer is on a leaf.
+function drawCircle(d3, figure, data, state, status, getFind) {
   d3.select(figure).selectAll("svg").remove();
   const width = clamp(figure.clientWidth || 640, 280, 900);
   const n = data.repos.length + data.packages.length;
@@ -85,22 +87,25 @@ function drawCircle(d3, figure, data, state, status) {
       });
   }
 
-  const connected = (leaf) => {
-    const set = new Set([leaf]);
-    for (const p of pairs) { if (p.s === leaf) set.add(p.t); else if (p.t === leaf) set.add(p.s); }
-    return set;
+  // One light for hover and find: the leaves in `ids`, the lines at them and the leaves those join; the rest fades.
+  const joins = pairs.map((p) => ({ from: p.s.data.id, to: p.t.data.id }));
+  const light = (ids) => {
+    const on = ids && ids.size > 0;
+    const near = on ? closedNeighbourhood(ids, joins) : null;
+    svg.classed("is-hovering", on);
+    lines.classed("hot", (p) => on && (ids.has(p.s.data.id) || ids.has(p.t.data.id)));
+    marks.classed("hot", (m) => on && near.has(m.data.id));
+    return near;
   };
+  let hovered = false;
   const enter = (event, d) => {
-    const near = connected(d);
-    svg.classed("is-hovering", true);
-    lines.classed("hot", (p) => p.s === d || p.t === d);
-    marks.classed("hot", (m) => near.has(m));
+    hovered = true;
+    const near = light(new Set([d.data.id]));
     status.textContent = `${d.data.text ?? d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
   };
   const leave = () => {
-    svg.classed("is-hovering", false);
-    lines.classed("hot", false);
-    marks.classed("hot", false);
+    hovered = false;
+    light(getFind());
     status.textContent = "";
   };
   const open = (d) => {
@@ -110,6 +115,9 @@ function drawCircle(d3, figure, data, state, status) {
   };
   marks.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, d) => open(d))
     .on("keydown", (event, d) => { if (event.key === "Enter") open(d); });
+  const apply = () => { if (!hovered) light(getFind()); };
+  apply();
+  return apply;
 }
 
 // Family colour key under the circle: the line and package colours encode family, and
@@ -165,7 +173,21 @@ function circleView(state, index, body, opts) {
   body.append(h("p", { class: "muted" },
     "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses."),
   box.figure, box.status, circleLegend(data));
-  return withD3(box.figure, "circle", (d3) => drawCircle(d3, box.figure, data, state, box.status));
+  const leaves = [
+    ...data.repos.map((r) => ({ id: r.id, kind: "repo", ref: r.id })),
+    ...data.packages.map((p) => ({ id: p.id, kind: "package", ref: p.id })),
+  ];
+  let findSet = null;
+  let apply = null;
+  const setFind = (text) => {
+    findSet = drawnFindSet(findMatches(index, text, { ecosystems: state.eco }), leaves);
+    reportMatches(findSet ? findSet.size : null);
+    apply?.();
+  };
+  setFind(state.find);
+  const offFind = onFind(setFind);
+  const stop = withD3(box.figure, "circle", (d3) => { apply = drawCircle(d3, box.figure, data, state, box.status, () => findSet); });
+  return () => { offFind(); stop(); };
 }
 
 // ---- Chain ----
@@ -196,7 +218,7 @@ function chainTab(state, index, body) {
       : "No repo uses a Dapr package in the selected ecosystems."));
     return undefined;
   }
-  return chainView(body, flow, state, {
+  return chainView(body, flow, state, index, {
     intro: "Repos on the left, the Dapr packages they use in the middle, and the Dapr packages those depend on, "
       + "at the version the repo uses, on the right.",
     ariaLabel: "Repos, the Dapr packages they use and the Dapr packages those depend on",

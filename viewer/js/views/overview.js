@@ -7,6 +7,7 @@ import { ellipsize, fitLabels, pkgLabel } from "../labels.js";
 import { format } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { findMatches, litPackages, onFind, reportMatches } from "../find.js";
 
 function card(title, entries) {
   return h("section", { class: "card" }, h("h3", {}, title),
@@ -42,7 +43,8 @@ function leafCount(node) {
 }
 
 // Packed circles: ecosystem > category > package. Zoom changes one transform on one <g>.
-function drawLandscape(d3, figure, state, tree) {
+// Returns { stop, apply }: apply() dims the package circles and labels that are not in getLit().
+function drawLandscape(d3, figure, state, tree, getLit) {
   const size = Math.max(280, Math.min(800, figure.clientWidth || 720));
   const root = d3.hierarchy(tree).sum((d) => d.value || 0).sort((a, b) => b.value - a.value);
   d3.pack().size([size, size]).padding(3)(root);
@@ -108,7 +110,15 @@ function drawLandscape(d3, figure, state, tree) {
     paintLabels(k);
   }
   zoomTo(root, false);
-  return () => { g.interrupt(); };
+  const apply = () => {
+    const lit = getLit();
+    const on = lit != null && lit.size > 0;
+    const dim = (d) => on && leaf(d) && !lit.has(d.data.id);
+    circles.classed("ls-dim", dim);
+    labels.classed("ls-dim", dim);
+  };
+  apply();
+  return { stop: () => { g.interrupt(); }, apply };
 }
 
 function landscapeSection(state, index) {
@@ -129,12 +139,27 @@ function landscapeSection(state, index) {
     "Select an ecosystem or category to zoom in, the background to zoom out, and a package to open it."));
   let disposed = false;
   let stop = () => {};
+  let apply = () => {};
+  // The drawn packages are the leaves of the tree, so the count is right before D3 has loaded.
+  const drawn = new Set(tree.children.flatMap((e) => e.children.flatMap((c) => c.children.map((p) => p.id))));
+  let lit = null;
+  const setFind = (text) => {
+    const l = litPackages(index, findMatches(index, text, { ecosystems: state.eco }));
+    lit = l ? new Set([...l].filter((id) => drawn.has(id))) : null;
+    reportMatches(lit ? lit.size : null);
+    apply();
+  };
+  setFind(state.find);
+  const offFind = onFind(setFind);
   loadD3().then((d3) => {
-    if (!disposed) stop = drawLandscape(d3, figure, state, tree);
+    if (disposed) return;
+    const api = drawLandscape(d3, figure, state, tree, () => lit);
+    stop = api.stop;
+    apply = api.apply;
   }).catch((err) => {
     if (!disposed) figure.prepend(h("p", { class: "notice" }, `Could not load D3 for the landscape: ${err.message}`));
   });
-  return { section, dispose: () => { disposed = true; stop(); } };
+  return { section, dispose: () => { disposed = true; offFind(); stop(); } };
 }
 
 export function render(view, state, index, root) {
