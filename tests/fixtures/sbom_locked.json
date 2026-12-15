@@ -1,0 +1,328 @@
+{
+  "sbom": {
+    "spdxVersion": "SPDX-2.3",
+    "dataLicense": "CC0-1.0",
+    "SPDXID": "SPDXRef-DOCUMENT",
+    "name": "com.github.diagrid-labs/agent-durability-demo",
+    "documentNamespace": "https://spdx.org/spdxdocs/protobom/4eead5b7-bf20-4c3f-b573-328c5d540f67",
+    "creationInfo": {
+      "creators": [
+        "Tool: protobom-v0.0.0-20261215104442-bab943a370a4+dirty",
+        "Tool: GitHub.com-Dependency-Graph",
+        "Tool: dependabot"
+      ],
+      "created": "2026-12-15T14:04:49Z"
+    },
+    "packages": [
+      {
+        "name": "pydantic",
+        "SPDXID": "SPDXRef-pypi-pydantic-2.13.4-61bc5d",
+        "versionInfo": "2.13.4",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "copyrightText": "Copyright (c) 2017",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/pydantic@2.13.4"
+          }
+        ]
+      },
+      {
+        "name": "dapr",
+        "SPDXID": "SPDXRef-pypi-dapr-1.17.3-dce779",
+        "versionInfo": "1.17.3",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "Apache-2.0 AND Python-2.0",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/dapr@1.17.3"
+          }
+        ]
+      },
+      {
+        "name": "dapr-ext-workflow",
+        "SPDXID": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-470f04",
+        "versionInfo": "1.17.3",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "Apache-2.0 AND LicenseRef-scancode-public-domain",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/dapr-ext-workflow@1.17.3"
+          }
+        ]
+      },
+      {
+        "name": "dapr-ext-workflow",
+        "SPDXID": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-bf60c4",
+        "versionInfo": "1.17.3",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "Apache-2.0 AND LicenseRef-scancode-public-domain",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/dapr-ext-workflow@1.17.3"
+          }
+        ]
+      },
+      {
+        "name": "pydantic",
+        "SPDXID": "SPDXRef-pypi-pydantic-2.12.5-7c9542",
+        "versionInfo": "2.12.5",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "copyrightText": "Copyright (c) 2017",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/pydantic@2.12.5"
+          }
+        ]
+      },
+      {
+        "name": "diagrid",
+        "SPDXID": "SPDXRef-pypi-diagrid-0.4.3-efd600",
+        "versionInfo": "0.4.3",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/diagrid@0.4.3"
+          }
+        ]
+      },
+      {
+        "name": "dapr",
+        "SPDXID": "SPDXRef-pypi-dapr-1.17.3-17b4a6",
+        "versionInfo": "1.17.3",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "Apache-2.0 AND Python-2.0",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/dapr@1.17.3"
+          }
+        ]
+      },
+      {
+        "name": "pydantic",
+        "SPDXID": "SPDXRef-pypi-pydantic-2.13.4-08ff36",
+        "versionInfo": "2.13.4",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "copyrightText": "Copyright (c) 2017",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/pydantic@2.13.4"
+          }
+        ]
+      },
+      {
+        "name": "pydantic",
+        "SPDXID": "SPDXRef-pypi-pydantic-2.13.4-1ba043",
+        "versionInfo": "2.13.4",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "copyrightText": "Copyright (c) 2017",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/pydantic@2.13.4"
+          }
+        ]
+      },
+      {
+        "name": "com.github.diagrid-labs/agent-durability-demo",
+        "SPDXID": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "versionInfo": "main",
+        "downloadLocation": "git+https://github.com/diagrid-labs/agent-durability-demo",
+        "filesAnalyzed": false,
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:github/diagrid-labs/agent-durability-demo@main"
+          }
+        ]
+      },
+      {
+        "name": "durabletask-dapr",
+        "SPDXID": "SPDXRef-pypi-durabletask-dapr-0.17.4-b0ea86",
+        "versionInfo": "0.17.4",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/durabletask-dapr@0.17.4"
+          }
+        ]
+      },
+      {
+        "name": "durabletask-dapr",
+        "SPDXID": "SPDXRef-pypi-durabletask-dapr-0.17.4-c227b6",
+        "versionInfo": "0.17.4",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/durabletask-dapr@0.17.4"
+          }
+        ]
+      },
+      {
+        "name": "dapr-agents",
+        "SPDXID": "SPDXRef-pypi-dapr-agents-1.0.1-92b0f3",
+        "versionInfo": "1.0.1",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "Apache-2.0",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/dapr-agents@1.0.1"
+          }
+        ]
+      },
+      {
+        "name": "dapr-agents",
+        "SPDXID": "SPDXRef-pypi-dapr-agents-1.0.1-0ea8a1",
+        "versionInfo": "1.0.1",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "Apache-2.0",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:pypi/dapr-agents@1.0.1"
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "spdxElementId": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-470f04",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-1.17.3-dce779",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-bf60c4",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-1.17.3-17b4a6",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-diagrid-0.4.3-efd600",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-1.17.3-17b4a6",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-diagrid-0.4.3-efd600",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-bf60c4",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-diagrid-0.4.3-efd600",
+        "relatedSpdxElement": "SPDXRef-pypi-pydantic-2.12.5-7c9542",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-pydantic-2.13.4-61bc5d",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-1.17.3-dce779",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-pydantic-2.12.5-7c9542",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-diagrid-0.4.3-efd600",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-1.17.3-17b4a6",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-pydantic-2.13.4-08ff36",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relatedSpdxElement": "SPDXRef-pypi-pydantic-2.13.4-1ba043",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-DOCUMENT",
+        "relatedSpdxElement": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relationshipType": "DESCRIBES"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-470f04",
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": "SPDXRef-pypi-durabletask-dapr-0.17.4-b0ea86"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-bf60c4",
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": "SPDXRef-pypi-durabletask-dapr-0.17.4-c227b6"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-470f04"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-ext-workflow-1.17.3-bf60c4"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-agent-durability-demo-main-54589a",
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-agents-1.0.1-92b0f3"
+      },
+      {
+        "spdxElementId": "SPDXRef-pypi-diagrid-0.4.3-efd600",
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": "SPDXRef-pypi-dapr-agents-1.0.1-0ea8a1"
+      }
+    ]
+  }
+}

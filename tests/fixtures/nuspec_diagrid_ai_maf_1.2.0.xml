@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Diagrid.AI.Microsoft.AgentFramework</id>
+    <version>1.2.0</version>
+    <authors>Diagrid</authors>
+    <requireLicenseAcceptance>true</requireLicenseAcceptance>
+    <license type="file">LICENSE.md</license>
+    <licenseUrl>https://aka.ms/deprecateLicenseUrl</licenseUrl>
+    <icon>logo.png</icon>
+    <readme>README.md</readme>
+    <projectUrl>https://diagrid.io/</projectUrl>
+    <description>Dapr-based hosting for agents using Dapr.Workflows and Dapr.AI.Microsoft.Extensions packages.</description>
+    <copyright>Copyright (c) Diagrid. All rights reserved.</copyright>
+    <tags>dapr workflow ai agents microsoft-extensions-ai</tags>
+    <repository type="git" url="https://github.com/diagridio/dotnet-ai" commit="f797bca865f3dcf4c10e46ca76b0e50c8284d648" />
+    <dependencies>
+      <group targetFramework="net10.0">
+        <dependency id="Dapr.AI.Microsoft.Extensions" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.Metadata" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.StateManagement" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.Workflow" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Agents.AI" version="1.9.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.AI" version="10.6.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Hosting" version="10.0.8" exclude="Build,Analyzers" />
+      </group>
+      <group targetFramework="net8.0">
+        <dependency id="Dapr.AI.Microsoft.Extensions" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.Metadata" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.StateManagement" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.Workflow" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Agents.AI" version="1.9.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.AI" version="10.6.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Hosting" version="10.0.8" exclude="Build,Analyzers" />
+      </group>
+      <group targetFramework="net9.0">
+        <dependency id="Dapr.AI.Microsoft.Extensions" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.Metadata" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.StateManagement" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Dapr.Workflow" version="1.18.4" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Agents.AI" version="1.9.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.AI" version="10.6.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Hosting" version="10.0.8" exclude="Build,Analyzers" />
+      </group>
+    </dependencies>
+  </metadata>
+</package>

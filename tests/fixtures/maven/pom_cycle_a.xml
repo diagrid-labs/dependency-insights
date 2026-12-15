@@ -1,0 +1,7 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <parent><groupId>x</groupId><artifactId>b</artifactId><version>1</version></parent>
+  <artifactId>a</artifactId>
+  <dependencies>
+    <dependency><groupId>io.dapr</groupId><artifactId>dapr-sdk</artifactId></dependency>
+  </dependencies>
+</project>

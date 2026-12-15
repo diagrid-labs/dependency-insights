@@ -1,0 +1,137 @@
+{
+  "sbom": {
+    "spdxVersion": "SPDX-2.3",
+    "dataLicense": "CC0-1.0",
+    "SPDXID": "SPDXRef-DOCUMENT",
+    "name": "com.github.diagrid-labs/dapr-actors",
+    "documentNamespace": "https://spdx.org/spdxdocs/protobom/95de58ea-656e-4f32-af16-92d4f4df15f6",
+    "comment": "Exact versions could not be resolved for some packages. For more information: https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/about-the-dependency-graph#dependencies-included.",
+    "creationInfo": {
+      "creators": [
+        "Tool: protobom-v0.0.0-20261215104442-bab943a370a4+dirty",
+        "Tool: GitHub.com-Dependency-Graph"
+      ],
+      "created": "2026-12-15T14:04:49Z"
+    },
+    "packages": [
+      {
+        "name": "react",
+        "SPDXID": "SPDXRef-npm-react-19.2.6-dc0697",
+        "versionInfo": "^19.2.6",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "licenseConcluded": "MIT",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:npm/react@%5E19.2.6"
+          }
+        ]
+      },
+      {
+        "name": "NSubstitute",
+        "SPDXID": "SPDXRef-nuget-NSubstitute-39f552",
+        "versionInfo": ">= 0",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:nuget/NSubstitute"
+          }
+        ]
+      },
+      {
+        "name": "diagrid-labs/.github/.github/workflows/dapr-smoke.yml",
+        "SPDXID": "SPDXRef-githubactions-diagrid-labs.github.githubworkflows-dapr-smoke.yml-1..-9c3efe",
+        "versionInfo": "1.*.*",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:githubactions/diagrid-labs/.github/.github/workflows/dapr-smoke.yml@1.%2A.%2A"
+          }
+        ]
+      },
+      {
+        "name": "Dapr.Actors.AspNetCore",
+        "SPDXID": "SPDXRef-nuget-Dapr.Actors.AspNetCore-d9b843",
+        "versionInfo": ">= 0",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:nuget/Dapr.Actors.AspNetCore"
+          }
+        ]
+      },
+      {
+        "name": "Scalar.AspNetCore",
+        "SPDXID": "SPDXRef-nuget-Scalar.AspNetCore-dbd92c",
+        "versionInfo": ">= 0",
+        "downloadLocation": "NOASSERTION",
+        "filesAnalyzed": false,
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:nuget/Scalar.AspNetCore"
+          }
+        ]
+      },
+      {
+        "name": "com.github.diagrid-labs/dapr-actors",
+        "SPDXID": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "versionInfo": "main",
+        "downloadLocation": "git+https://github.com/diagrid-labs/dapr-actors",
+        "filesAnalyzed": false,
+        "licenseDeclared": "MIT",
+        "externalRefs": [
+          {
+            "referenceCategory": "PACKAGE-MANAGER",
+            "referenceType": "purl",
+            "referenceLocator": "pkg:github/diagrid-labs/dapr-actors@main"
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "relatedSpdxElement": "SPDXRef-npm-react-19.2.6-dc0697",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "relatedSpdxElement": "SPDXRef-githubactions-diagrid-labs.github.githubworkflows-dapr-smoke.yml-1..-9c3efe",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "relatedSpdxElement": "SPDXRef-nuget-Dapr.Actors.AspNetCore-d9b843",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "relatedSpdxElement": "SPDXRef-nuget-Scalar.AspNetCore-dbd92c",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "relatedSpdxElement": "SPDXRef-nuget-NSubstitute-39f552",
+        "relationshipType": "DEPENDS_ON"
+      },
+      {
+        "spdxElementId": "SPDXRef-DOCUMENT",
+        "relatedSpdxElement": "SPDXRef-github-diagrid-labs-dapr-actors-main-d3dc17",
+        "relationshipType": "DESCRIBES"
+      }
+    ]
+  }
+}

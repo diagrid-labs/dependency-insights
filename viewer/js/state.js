@@ -1,0 +1,45 @@
+// URL hash state: pure functions, no DOM.
+const DEFAULTS = { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [] };
+
+const enc = encodeURIComponent;
+const dec = (s) => {
+  try { return decodeURIComponent(s); } catch { return s; }
+};
+const list = (s) => (s === "" ? [] : s.split(",").map(dec));
+
+export function parse(hash = "") {
+  const out = { ...DEFAULTS, path: [] };
+  const body = String(hash).replace(/^#/, "");
+  for (const part of body.split("&")) {
+    if (!part) continue;
+    const i = part.indexOf("=");
+    const key = i < 0 ? part : part.slice(0, i);
+    const raw = i < 0 ? "" : part.slice(i + 1);
+    switch (key) {
+      case "view": case "repo": case "pkg": case "q":
+        out[key] = dec(raw);
+        break;
+      case "eco": case "cat": case "path":
+        out[key] = list(raw);
+        break;
+      case "direct":
+        out.direct = raw === "1";
+        break;
+    }
+  }
+  if (!out.view) out.view = DEFAULTS.view;
+  return out;
+}
+
+export function format(s) {
+  const o = { ...DEFAULTS, ...s };
+  const parts = [`view=${enc(o.view || DEFAULTS.view)}`];
+  if (o.repo != null) parts.push(`repo=${enc(o.repo)}`);
+  if (o.pkg != null) parts.push(`pkg=${enc(o.pkg)}`);
+  if (o.q) parts.push(`q=${enc(o.q)}`);
+  if (o.eco != null) parts.push(`eco=${o.eco.map(enc).join(",")}`);
+  if (o.cat != null) parts.push(`cat=${o.cat.map(enc).join(",")}`);
+  if (o.direct) parts.push("direct=1");
+  if (o.path && o.path.length) parts.push(`path=${o.path.map(enc).join(",")}`);
+  return `#${parts.join("&")}`;
+}

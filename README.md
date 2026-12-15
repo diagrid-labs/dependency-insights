@@ -1,0 +1,98 @@
+# dependency-insights
+
+Shows what the public repositories of Diagrid depend on. It covers the public, non-archived, non-fork repos in the `diagridio` and `diagrid-labs` GitHub organizations. Every package is sorted into one of three groups: Diagrid, Dapr or external.
+
+A Python collector reads each repo's dependencies from GitHub and writes one file, `data/graph.json`. A static viewer loads that file in the browser and shows how repos and packages connect. The tool gives insight only. It makes no judgements: there are no "outdated" labels, warnings or scores.
+
+## Requirements
+
+- Python 3.12 or newer and [`uv`](https://docs.astral.sh/uv/)
+- The `gh` CLI logged in (`gh auth login`), or a `GITHUB_TOKEN` environment variable. `GITHUB_TOKEN` is used first. The token is never printed, cached or written to a file.
+- A browser
+- Node 22 or newer, only to run the viewer tests
+
+## Collect
+
+```bash
+uv run collect
+```
+
+| Option | Meaning |
+|---|---|
+| `--org ORG` | Collect only this organization. Repeat it for several. Default: `diagridio` and `diagrid-labs`. |
+| `--repo OWNER/NAME` | Collect only this one repo, for example `diagrid-labs/dapr-stats`. |
+| `--refresh` | Ignore the cache and fetch everything again. |
+| `--out FILE` | Output file. Default: `data/graph.json`. |
+| `--cache DIR` | Cache folder. Default: `.cache`. |
+
+A run with an empty cache takes about 3 to 8 minutes, depending on the network. With a warm cache it takes under a minute.
+
+Progress lines (`[12/80] owner/name ok`) go to stderr. When the run ends it prints a summary:
+
+- `repos`: how many repos were found, split into `ok` (dependencies read), `no-graph` (GitHub has no dependency graph for the repo) and `error` (reading failed; the repo is kept in the file, without dependencies).
+- `repos with dependencies`, `repos using a Diagrid package` and `repos using a Dapr package`: repo counts.
+- `unique packages`, split by category.
+- `package uses`: one row per repo, package and version, also split by category and by ecosystem.
+- `links`: package-to-package dependencies.
+- `unknown versions`: uses where no version could be found. `range-only versions`: uses where only a range is known.
+- `failed registry lookups`: package registry requests that failed, so some versions or links may be missing.
+
+The exit code is 0 when at least one repo was read successfully, and 1 otherwise.
+
+### What is cached
+
+The cache (`.cache/`, gitignored) holds response bodies only. It keeps files read from a repo at a given commit, and registry data per package version. Repo lists, repo commits and the dependency graph SBOMs are always fetched live, so a normal run sees new commits and dependency changes without `--refresh`.
+
+## Where the data comes from
+
+- **GitHub's dependency graph.** For each repo the collector downloads the SBOM that GitHub builds from the repo's manifests. This gives the packages and their versions.
+- **.NET versions.** Many .NET repos set versions centrally or implicitly. The collector reads `Directory.Packages.props` and `Directory.Build.props` and the `Sdk` attributes of project files to fill them in.
+- **Maven versions.** Versions inherited from parent POMs and BOMs are resolved from the repo's own POMs first, then from Maven Central.
+- **Package-to-package links.** For Maven and Cargo these come from [deps.dev](https://deps.dev). deps.dev has no NuGet dependency data, so for NuGet the collector reads each package's `.nuspec` on nuget.org. Where a dependency has a version range, it uses the lowest version the range allows.
+
+Every row in `uses` and `links` has a `source` field that says which of these produced it: `sbom`, `cpm`, `maven`, `project-sdk`, `deps.dev` or `nuget.org`.
+
+## View
+
+From the repo root:
+
+```bash
+python -m http.server
+```
+
+Open `http://localhost:8000/viewer/`. The viewer has six views:
+
+- **Overview**: totals, the most used Diagrid and Dapr packages, and a table of which repos use them.
+- **Search**: find packages by part of a name or purl, filter them, and export the matching repos to `repos.txt` (one URL per line).
+- **Repo**: the dependencies of one repo, browsable level by level.
+- **Package**: which repos use a package, in which versions, whether directly or through another package ("Via"), and the chain of packages that brings it in ("Why?").
+- **Graph**: a network of repos and packages.
+- **Orbit**: a repo with its dependencies orbiting around it.
+
+The current view, search and filters are kept in the URL, so any view can be bookmarked or shared. The ecosystem filter leaves out GitHub Actions by default; turn it on to include them.
+
+## The data file
+
+`data/graph.json` has these top-level fields: `generatedAt`, `orgs`, `repos`, `packages`, `uses` (which repo uses which package version) and `links` (which package depends on which). The full shape is in [`schema/graph.schema.json`](schema/graph.schema.json).
+
+The file is gitignored. Run the collector to create it.
+
+## Known limits
+
+- Public repos only. Private repos are not read.
+- A version shows as `?` when it cannot be found. When only a range is known, the range is kept as a range and is not turned into a version.
+- NuGet versions of transitive dependencies are the lowest version each range allows. They are lower bounds, not the versions a build would resolve.
+- Dev and runtime dependencies are not told apart.
+- Dapr runtime versions are not included when they are set in code, Dockerfiles or YAML. Only packages found in dependency manifests are listed.
+- GitHub's SBOM does not say which manifest file a dependency came from, so the viewer cannot show a file path per dependency.
+
+## Test
+
+```bash
+uv run pytest
+node --test "viewer/tests/**/*.test.mjs"
+```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

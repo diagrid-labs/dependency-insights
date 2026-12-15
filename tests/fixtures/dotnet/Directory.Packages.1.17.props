@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <PackageVersion Include="Dapr.Workflow" Version="1.17.0" />
+  </ItemGroup>
+</Project>

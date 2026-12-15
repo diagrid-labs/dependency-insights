@@ -1,0 +1,6 @@
+[
+  {"full_name": "diagrid-labs/kept-repo", "name": "kept-repo", "html_url": "https://github.com/diagrid-labs/kept-repo", "language": null, "default_branch": "main", "archived": false, "fork": false, "private": false},
+  {"full_name": "diagrid-labs/old-repo", "name": "old-repo", "html_url": "https://github.com/diagrid-labs/old-repo", "language": "Go", "default_branch": "main", "archived": true, "fork": false, "private": false},
+  {"full_name": "diagrid-labs/forked-repo", "name": "forked-repo", "html_url": "https://github.com/diagrid-labs/forked-repo", "language": "Go", "default_branch": "main", "archived": false, "fork": true, "private": false},
+  {"full_name": "diagrid-labs/secret-repo", "name": "secret-repo", "html_url": "https://github.com/diagrid-labs/secret-repo", "language": "Go", "default_branch": "main", "archived": false, "fork": false, "private": true}
+]

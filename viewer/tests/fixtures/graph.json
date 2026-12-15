@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-15T00:00:00Z",
+  "orgs": ["org"],
+  "repos": [
+    {"id": "org/a", "org": "org", "url": "https://github.com/org/a", "language": "Python", "ref": "main", "sha": "aaa", "status": "ok"},
+    {"id": "org/b", "org": "org", "url": "https://github.com/org/b", "language": "C#", "ref": "main", "sha": "bbb", "status": "ok"},
+    {"id": "org/cyclic", "org": "org", "url": "https://github.com/org/cyclic", "language": "JavaScript", "ref": "main", "sha": "ccc", "status": "ok"},
+    {"id": "org/c", "org": "org", "url": "https://github.com/org/c", "language": "Python", "ref": "main", "sha": "eee", "status": "ok"},
+    {"id": "org/d", "org": "org", "url": "https://github.com/org/d", "language": "Python", "ref": "main", "sha": "fff", "status": "ok"},
+    {"id": "org/nograph", "org": "org", "url": "https://github.com/org/nograph", "language": null, "ref": "main", "sha": "ddd", "status": "no-graph"}
+  ],
+  "packages": [
+    {"id": "pkg:pypi/diagrid", "ecosystem": "pypi", "name": "diagrid", "category": "diagrid"},
+    {"id": "pkg:pypi/dapr-ext-workflow", "ecosystem": "pypi", "name": "dapr-ext-workflow", "category": "dapr"},
+    {"id": "pkg:pypi/dapr", "ecosystem": "pypi", "name": "dapr", "category": "dapr"},
+    {"id": "pkg:nuget/dapr.workflow", "ecosystem": "nuget", "name": "Dapr.Workflow", "category": "dapr"},
+    {"id": "pkg:nuget/daprxworkflow", "ecosystem": "nuget", "name": "DaprXWorkflow", "category": "external"},
+    {"id": "pkg:githubactions/actions/checkout", "ecosystem": "githubactions", "name": "actions/checkout", "category": "external"},
+    {"id": "pkg:npm/lodash", "ecosystem": "npm", "name": "lodash", "category": "external"},
+    {"id": "pkg:npm/cyc-a", "ecosystem": "npm", "name": "cyc-a", "category": "external"},
+    {"id": "pkg:npm/cyc-b", "ecosystem": "npm", "name": "cyc-b", "category": "external"},
+    {"id": "pkg:npm/unreachable", "ecosystem": "npm", "name": "unreachable", "category": "external"}
+  ],
+  "uses": [
+    {"repo": "org/a", "package": "pkg:pypi/diagrid", "version": "1.0.0", "versionSpec": "==1.0.0", "direct": true, "source": "sbom"},
+    {"repo": "org/a", "package": "pkg:pypi/dapr-ext-workflow", "version": "1.14.0", "versionSpec": null, "direct": false, "source": "sbom"},
+    {"repo": "org/a", "package": "pkg:nuget/dapr.workflow", "version": "1.14.0", "versionSpec": "1.14.0", "direct": true, "source": "sbom"},
+    {"repo": "org/a", "package": "pkg:githubactions/actions/checkout", "version": "v4", "versionSpec": "v4", "direct": true, "source": "workflow"},
+    {"repo": "org/a", "package": "pkg:npm/lodash", "version": null, "versionSpec": "^4.0.0", "direct": true, "source": "manifest"},
+    {"repo": "org/b", "package": "pkg:pypi/dapr-ext-workflow", "version": "1.13.0", "versionSpec": "~=1.13", "direct": true, "source": "sbom"},
+    {"repo": "org/b", "package": "pkg:nuget/daprxworkflow", "version": "1.0.0", "versionSpec": null, "direct": true, "source": "sbom"},
+    {"repo": "org/c", "package": "pkg:pypi/dapr-ext-workflow", "version": "1.14.0", "versionSpec": "==1.14.0", "direct": true, "source": "sbom"},
+    {"repo": "org/c", "package": "pkg:pypi/dapr", "version": "1.14.0", "versionSpec": null, "direct": false, "source": "sbom"},
+    {"repo": "org/d", "package": "pkg:pypi/dapr-ext-workflow", "version": "1.13.0", "versionSpec": "==1.13.0", "direct": true, "source": "sbom"},
+    {"repo": "org/d", "package": "pkg:pypi/dapr", "version": "1.14.0", "versionSpec": null, "direct": false, "source": "sbom"},
+    {"repo": "org/cyclic", "package": "pkg:npm/cyc-a", "version": "1.0.0", "versionSpec": null, "direct": true, "source": "sbom"},
+    {"repo": "org/cyclic", "package": "pkg:npm/cyc-b", "version": "1.0.0", "versionSpec": null, "direct": false, "source": "sbom"},
+    {"repo": "org/cyclic", "package": "pkg:npm/unreachable", "version": "9.9.9", "versionSpec": null, "direct": false, "source": "sbom"}
+  ],
+  "links": [
+    {"repo": "org/a", "from": "pkg:pypi/diagrid", "fromVersion": "1.0.0", "to": "pkg:pypi/dapr-ext-workflow", "toVersion": "1.14.0", "source": "sbom"},
+    {"repo": null, "from": "pkg:pypi/dapr-ext-workflow", "fromVersion": "1.14.0", "to": "pkg:pypi/dapr", "toVersion": "1.14.0", "source": "deps.dev"},
+    {"repo": "org/cyclic", "from": "pkg:npm/cyc-a", "fromVersion": "1.0.0", "to": "pkg:npm/cyc-b", "toVersion": "1.0.0", "source": "sbom"},
+    {"repo": "org/cyclic", "from": "pkg:npm/cyc-b", "fromVersion": "1.0.0", "to": "pkg:npm/cyc-a", "toVersion": "1.0.0", "source": "sbom"}
+  ]
+}
