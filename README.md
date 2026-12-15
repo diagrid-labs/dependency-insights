@@ -63,8 +63,15 @@ python -m http.server
 Open `http://localhost:8000/viewer/`. The viewer has ten views:
 
 - **Overview**: totals, a zoomable landscape of packed circles (ecosystem, then category, then package), the most used Diagrid and Dapr packages, and a table of which repos use them.
-- **Dapr**: how repos use Dapr packages, grouped by package family. Two sub-views: a circle with repos on one half, packages on the other and a bundled line per use (the default), and the repo by package table.
-- **Diagrid**: a flow from repos to Diagrid packages to the Dapr packages they depend on.
+- **Dapr**: how repos use Dapr packages. Four sub-views:
+  - **Chain** (the default): repos on the left, the Dapr packages they use in the middle, and the Dapr packages those bring in on the right, in a second shade of blue. A family filter narrows it to one package family.
+  - **Clusters**: each package family is a circle of packages, with the repos placed between the families they use. If the layout module can't load, the packages fall back to a grouped layout.
+  - **Circle**: repos on one half, packages on the other and a bundled line per use.
+  - **Versions**: one row per package used by two or more repos, with a dot per repo at the version it uses. A hollow dot means the repo is not on the newest version. Repos without a pinned version are in an "unpinned" column.
+- **Diagrid**: how repos use Diagrid packages. Three sub-views:
+  - **Chain** (the default): repos, the Diagrid packages they use, the Dapr packages those depend on, and a "Builds on" column with the external packages the Diagrid packages build on. It shows the 15 most used external packages and folds the rest into "+N more".
+  - **Network**: a force-directed graph of repos, Diagrid packages and Dapr packages.
+  - **Versions**: the same version view as in the Dapr tab.
 - **Repos**: one row per repo with a stacked bar of its packages per ecosystem. The scale is shared, so bar length compares repos. A log scale option helps when a few repos are much larger than the rest.
 - **Reuse**: how many repos use each package, as a bar per bucket (used by 1 repo, 2 repos, and so on). Select a bar to list its packages. The shared core lists the packages used by the most repos.
 - **Search**: find packages by part of a name or purl, filter them, and export the matching repos to `repos.txt` (one URL per line).
@@ -73,7 +80,7 @@ Open `http://localhost:8000/viewer/`. The viewer has ten views:
 - **Graph**: a network of repos and packages.
 - **Orbit**: a repo with its dependencies orbiting around it.
 
-The Dapr and Diagrid views count direct uses only. Turn on **Include indirect uses** to also count repos that reach a package through another package.
+The Dapr and Diagrid views count direct uses only. Turn on **Include indirect uses** to also count repos that reach a package through another package. It applies to every sub-view of both tabs.
 
 Colours follow the entity: each package family and ecosystem keeps the same colour in every view, in light and dark mode. The colours come from one fixed set of eight slots in `viewer/styles.css`. Slots 1 and 2 are the Dapr and Diagrid category colours, so ecosystems use slots 3 to 8 (GitHub Actions is grey) and Dapr families use slot 1 and then 3 to 8 (Dapr Rust is grey). Anything without a slot is grey.
 
