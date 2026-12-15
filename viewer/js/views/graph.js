@@ -4,21 +4,10 @@
 // Labels are Cytoscape text, never HTML.
 import { format } from "../state.js";
 import { h } from "../dom.js";
+import { loadCytoscape } from "../cytoscape.js";
 import { colours, fillOf, hashFor, legend, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
 
-const CYTOSCAPE_URL = "https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.esm.min.mjs";
-const FCOSE_URL = "https://cdn.jsdelivr.net/npm/cytoscape-fcose@2.2.0/+esm";
 const DOUBLE_CLICK_MS = 250;
-
-let libs = null;
-function loadCytoscape() {
-  libs ??= Promise.all([import(CYTOSCAPE_URL), import(FCOSE_URL)]).then(([cy, fcose]) => {
-    const cytoscape = cy.default;
-    cytoscape.use(fcose.default);
-    return cytoscape;
-  }).catch((err) => { libs = null; throw err; });
-  return libs;
-}
 
 function describe(node) {
   if (node.kind === "more") return `${node.label}: click to show them`;
@@ -136,7 +125,7 @@ export function render(view, state, index, root) {
 
   const nodeById = (id) => focus.nodes().find((n) => n.id === id);
 
-  loadCytoscape().then((cytoscape) => {
+  loadCytoscape().then(({ cytoscape }) => {
     if (disposed) return;
     cy = cytoscape({
       container: box, style: style(c), minZoom: 0.1, maxZoom: 4,

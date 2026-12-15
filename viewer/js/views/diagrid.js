@@ -7,9 +7,36 @@ import { format } from "../state.js";
 import { h } from "../dom.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
+import { networkView, swatchLegend } from "./network.js";
 
 const SUBS = [["chain", "Chain"], ["network", "Network"], ["versions", "Versions"]];
 const BUILDS_ON_LIMIT = 15;
+
+const PAINT = { repo: "var(--muted)", diagrid: "var(--cat-diagrid)", dapr: "var(--cat-dapr)" };
+
+// Repos, the Diagrid packages they use and the Dapr packages those depend on, as a force-directed graph.
+function networkTab(state, index, body) {
+  const flow = chainFlow(index, { category: "diagrid", ecosystems: state.eco, indirect: state.indirect });
+  if (!flow.nodes.length) {
+    body.append(h("p", { class: "muted" }, "No repo uses a Diagrid package in the selected ecosystems."));
+    return undefined;
+  }
+  body.append(h("p", { class: "muted" },
+    "Repos, the Diagrid packages they use and the Dapr packages those depend on. A line runs from a repo to a package it uses, and from a Diagrid package to a Dapr package it depends on."));
+  return networkView(body, state, {
+    nodes: flow.nodes.map((n) => ({
+      id: n.id, label: n.kind === "repo" ? n.label.split("/").pop() : n.label, title: n.label,
+      kind: n.kind === "repo" ? "repo" : "package", ref: n.id, paint: PAINT[n.kind],
+    })),
+    edges: flow.links.map((l) => ({ source: l.source, target: l.target })),
+    layout: "fcose",
+    ariaLabel: "Repos, the Diagrid packages they use and the Dapr packages those depend on",
+    what: "Diagrid network",
+    legend: swatchLegend("Node colours", [
+      { name: "Repo", paint: PAINT.repo }, { name: "Diagrid package", paint: PAINT.diagrid }, { name: "Dapr package", paint: PAINT.dapr },
+    ]),
+  });
+}
 
 export function render(view, state, index, root) {
   const sub = SUBS.some(([key]) => key === state.sub) ? state.sub : "chain";
@@ -27,10 +54,7 @@ export function render(view, state, index, root) {
   root.append(h("h2", {}, "Diagrid"), h("div", { class: "subbar" }, subNav, indirect), body);
 
   if (sub === "versions") return versionsView(state, index, body, { category: "diagrid" });
-  if (sub !== "chain") {
-    body.append(h("p", { class: "muted" }, "Coming next"));
-    return undefined;
-  }
+  if (sub === "network") return networkTab(state, index, body);
   const flow = chainFlow(index, { category: "diagrid", ecosystems: state.eco, indirect: state.indirect, buildsOnLimit: BUILDS_ON_LIMIT });
   if (!flow.nodes.length) {
     body.append(h("p", { class: "muted" }, "No repo uses a Diagrid package in the selected ecosystems."));

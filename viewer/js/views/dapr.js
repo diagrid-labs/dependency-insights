@@ -1,6 +1,6 @@
 // Dapr tab. Sub-views:
 //   Chain     repos -> Dapr packages -> the Dapr packages those depend on, filterable by family
-//   Clusters  still to come
+//   Clusters  repos and packages as a graph, each family's packages on a circle (CiSE)
 //   Versions  how far apart the repos are on each package's versions
 //   Circle    repos on one half, packages on the other, a bundled line per use
 // The sub-view is a URL key (sub); "indirect" adds transitive uses. Unknown sub values show the chain.
@@ -15,6 +15,7 @@ import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize } from "../labels.js";
 import { withChart } from "./with-chart.js";
+import { networkView, swatchLegend } from "./network.js";
 
 const SUBS = [["chain", "Chain"], ["clusters", "Clusters"], ["circle", "Circle"], ["versions", "Versions"]];
 const familyColour = (name) => colourVar(slotFor(name, DAPR_FAMILIES, DAPR_FAMILY_SLOTS));
@@ -119,6 +120,42 @@ function circleLegend(data) {
       h("span", { class: "swatch-fill", style: `background:${familyColour(f)}`, "aria-hidden": "true" }), f)));
 }
 
+// Families of the packages in `data`: the known ones in their fixed order, then the rest.
+function familiesIn(data) {
+  const present = new Set(data.packages.map((p) => p.family ?? "Other"));
+  return [...DAPR_FAMILIES.filter((f) => present.has(f)), ...[...present].filter((f) => !DAPR_FAMILIES.includes(f)).sort()];
+}
+
+// ---- Clusters ----
+
+function clustersView(state, index, body, opts) {
+  const data = circleData(index, opts);
+  const families = familiesIn(data);
+  const nodes = [
+    ...data.repos.map((r) => ({ id: r.id, label: r.id.split("/").pop(), title: r.id, kind: "repo", ref: r.id, paint: "var(--muted)" })),
+    ...data.packages.map((p) => ({
+      id: p.id, label: p.name, title: `${p.name} (${p.family ?? "Other"})`, kind: "package", ref: p.id,
+      paint: familyColour(p.family ?? "Other"),
+    })),
+  ];
+  const groups = families.map((name) => ({
+    name, paint: familyColour(name),
+    ids: data.packages.filter((p) => (p.family ?? "Other") === name).map((p) => p.id),
+  }));
+  body.append(h("p", { class: "muted" },
+    "Each Dapr package family sits on its own circle. Repos are placed between the families they use. A line joins a repo to a package it uses."));
+  return networkView(body, state, {
+    nodes, groups, layout: "cise",
+    edges: data.lines.map(([source, target]) => ({ source, target })),
+    ariaLabel: "Repos and the Dapr packages they use, with each package family on its own circle",
+    what: "Dapr clusters",
+    legend: swatchLegend("Package family colours", [
+      ...families.map((name) => ({ name, paint: familyColour(name) })),
+      { name: "Repo", paint: "var(--muted)" },
+    ]),
+  });
+}
+
 function circleView(state, index, body, opts) {
   const data = circleData(index, opts);
   const box = diagramBox("Hover a repo or package to highlight its lines. Select one to open it.");
@@ -185,12 +222,8 @@ export function render(view, state, index, root) {
 
   if (sub === "chain") return chainTab(state, index, body);
   if (sub === "versions") return versionsView(state, index, body, { category: "dapr" });
-  if (sub !== "circle") {
-    body.append(h("p", { class: "muted" }, "Coming next"));
-    return undefined;
-  }
 
-  // The circle needs package families, which older data files do not have.
+  // The circle and the clusters need package families, which older data files do not have.
   if (!circleData(index, opts).packages.length) {
     const unfamilied = [...index.packages.values()].some((p) => p.category === "dapr" && !p.family);
     body.append(emptyState(unfamilied
@@ -198,5 +231,5 @@ export function render(view, state, index, root) {
       : "No Dapr packages in the selected ecosystems."));
     return undefined;
   }
-  return circleView(state, index, body, opts);
+  return (sub === "clusters" ? clustersView : circleView)(state, index, body, opts);
 }

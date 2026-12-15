@@ -343,3 +343,6 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .vs-dapr { --vs-colour: var(--cat-dapr); }
 .vs-diagrid { --vs-colour: var(--cat-diagrid); }
 @media (max-width: 600px) { .vs-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Cytoscape network views (Dapr Clusters, Diagrid Network) */
+.net-canvas { width: 100%; height: clamp(360px, 70vh, 800px); border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }

@@ -72,6 +72,8 @@ export function colours() {
     muted: v("--muted", "#52514e"),
     border: v("--border", "#d7dbe2"),
     focus: v("--focus", "#1c5cab"),
+    // Resolves "var(--name)" or "--name" to its current colour, for the --slot-N, --other and so on.
+    of: (name) => v(name.replace(/^var\((.*)\)$/, "$1"), "#767b85"),
   };
 }
 

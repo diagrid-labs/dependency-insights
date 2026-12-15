@@ -1,0 +1,132 @@
+// A Cytoscape.js view for a given set of nodes and edges, laid out with CiSE (circles per group)
+// or fCoSE (force-directed). Used by the Dapr Clusters and Diagrid Network views.
+// Hover highlights a node's neighbourhood and double-click opens its repo or package view.
+// Labels are Cytoscape text, never HTML.
+//   nodes     [{ id, label, title, kind: "repo" | "package", ref, paint }]  paint is a CSS colour, e.g. "var(--slot-3)"
+//   edges     [{ source, target, indirect? }]
+//   groups    [{ name, paint, ids }]  CiSE clusters; with fCoSE (or as the CiSE fallback) compound parents
+import { h } from "../dom.js";
+import { loadCytoscape } from "../cytoscape.js";
+import { colours, hashFor } from "./graph-common.js";
+import { withChart } from "./with-chart.js";
+
+const DOUBLE_CLICK_MS = 350;
+const FALLBACK_NOTE = "Circular layout unavailable; showing grouped layout.";
+
+// A colour key: one swatch and name per item. Swatches use the CSS variables, so they follow the theme.
+export function swatchLegend(label, items) {
+  return h("div", { class: "legend", role: "group", "aria-label": label },
+    items.map(({ name, paint }) => h("span", {},
+      h("span", { class: "swatch-fill", style: `background:${paint}`, "aria-hidden": "true" }), name)));
+}
+
+function style(c) {
+  const paint = (ele) => c.of(ele.data("paint"));
+  return [
+    {
+      selector: "node",
+      style: {
+        "background-color": paint, label: "data(label)", width: 14, height: 14,
+        "border-width": 1, "border-color": c.text, color: c.text, "font-size": 9,
+        "text-valign": "bottom", "text-margin-y": 3, "text-outline-color": c.bg,
+        "text-outline-width": 2, "min-zoomed-font-size": 7, shape: "ellipse",
+      },
+    },
+    { selector: "node[kind = 'repo']", style: { shape: "rectangle", width: 18, height: 12 } },
+    {
+      selector: "node[?group]",
+      style: {
+        shape: "round-rectangle", "background-color": paint, "background-opacity": 0.08,
+        "border-style": "dashed", "border-color": paint, "border-width": 1, padding: 12,
+        "text-valign": "top", "text-margin-y": -4, "font-size": 11, "font-weight": "bold",
+        "min-zoomed-font-size": 0,
+      },
+    },
+    {
+      selector: "edge",
+      style: {
+        width: 1, "line-color": c.border, "curve-style": "bezier", opacity: 0.8,
+        "target-arrow-shape": "triangle", "target-arrow-color": c.border, "arrow-scale": 0.6,
+      },
+    },
+    { selector: "edge[?indirect]", style: { "line-style": "dashed" } },
+    { selector: ".faded", style: { opacity: 0.12, "text-opacity": 0.2 } },
+  ];
+}
+
+export function networkView(body, state, opts) {
+  const { nodes, edges, layout, groups = [], ariaLabel, what, legend } = opts;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const status = h("p", { class: "graph-status muted", "aria-live": "polite" }, " ");
+  const box = h("div", { class: "net-canvas", role: "img", "aria-label": ariaLabel });
+  const note = h("p", { class: "muted", hidden: true }, FALLBACK_NOTE);
+  body.append(
+    h("p", { class: "muted graph-help" },
+      `${nodes.length} nodes, ${edges.length} edges. Hover a node to highlight what it connects to. `,
+      "Double-click a node to open its repo or package view."),
+    legend, note, box, status);
+
+  let cy = null;
+  let disposed = false;
+  let last = { id: null, at: 0 };
+  const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+  const restyle = () => { if (cy) cy.style(style(colours())); };
+  scheme?.addEventListener("change", restyle);
+
+  const create = ({ cytoscape, cise }) => {
+    const circular = layout === "cise" && cise;
+    // Without CiSE the groups become compound parents, laid out by fCoSE.
+    const parents = layout === "cise" && !cise;
+    if (parents) note.hidden = false;
+    const parentOf = new Map();
+    if (parents) for (const g of groups) for (const id of g.ids) parentOf.set(id, `group:${g.name}`);
+    const els = [
+      ...(parents ? groups.map((g) => ({ group: "nodes", data: { id: `group:${g.name}`, label: g.name, paint: g.paint, group: true } })) : []),
+      ...nodes.map((n) => ({ group: "nodes", data: { id: n.id, label: n.label, kind: n.kind, paint: n.paint, parent: parentOf.get(n.id) } })),
+      ...edges.map((e, i) => ({ group: "edges", data: { id: `e${i}`, source: e.source, target: e.target, indirect: Boolean(e.indirect) } })),
+    ];
+    cy = cytoscape({
+      container: box, elements: els, style: style(colours()), minZoom: 0.1, maxZoom: 4,
+      boxSelectionEnabled: false,
+    });
+    const common = { fit: true, padding: 30, animate: false, nodeDimensionsIncludeLabels: true };
+    const run = (options) => cy.layout({ ...common, ...options }).run();
+    if (circular) {
+      run({ name: "cise", clusters: groups.map((g) => g.ids), nodeSeparation: 14, idealInterClusterEdgeLengthCoefficient: 2, nodeRepulsion: 12000 });
+    } else {
+      run({ name: "fcose", randomize: true, idealEdgeLength: 70, nodeRepulsion: 6000 });
+    }
+    cy.on("mouseover", "node[!group]", (evt) => {
+      const node = evt.target;
+      cy.elements().addClass("faded");
+      node.closedNeighborhood().removeClass("faded");
+      status.textContent = byId.get(node.id())?.title ?? " ";
+    });
+    cy.on("mouseout", "node[!group]", () => { cy.elements().removeClass("faded"); status.textContent = " "; });
+    // Cytoscape's dbltap also fires for quick taps on two different nodes, so it is told apart here.
+    cy.on("tap", "node[!group]", (evt) => {
+      const id = evt.target.id();
+      const now = Date.now();
+      if (last.id === id && now - last.at < DOUBLE_CLICK_MS) {
+        last = { id: null, at: 0 };
+        const n = byId.get(id);
+        const href = n && hashFor({ kind: n.kind, ref: n.ref }, state);
+        if (href) location.hash = href;
+      } else {
+        last = { id, at: now };
+      }
+    });
+  };
+
+  const stop = withChart(box, "Cytoscape.js", what, () => loadCytoscape({ cise: layout === "cise" }), (libs) => {
+    if (disposed) return;
+    if (cy) { cy.resize(); cy.fit(undefined, 30); } else create(libs);
+  });
+  return () => {
+    disposed = true;
+    stop();
+    scheme?.removeEventListener("change", restyle);
+    if (cy) cy.destroy();
+    cy = null;
+  };
+}
