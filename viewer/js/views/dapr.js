@@ -1,98 +1,24 @@
-// Dapr tab: four views of how repos use Dapr packages, grouped by package family.
-//   Families    chord of families that share repos; select a family to see its packages
-//   Repo groups chord between repo groups (org and language) and families
-//   Circle      repos on one half, packages on the other, a bundled line per use
-//   Table       the repo x package heatmap
-// The sub-view and the drilled-down family are URL keys (sub, family); "indirect" adds transitive uses.
+// Dapr tab: two views of how repos use Dapr packages, grouped by package family.
+//   Circle  repos on one half, packages on the other, a bundled line per use
+//   Table   the repo x package heatmap
+// The sub-view is a URL key (sub); "indirect" adds transitive uses. Unknown sub values show the circle.
 import { loadD3 } from "../d3.js";
-import { familyChord, packageChord, groupChord, circleData } from "../insights.js";
+import { circleData } from "../insights.js";
 import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { drawHeatmap } from "./heatmap.js";
 import { h } from "../dom.js";
-import { clamp, ellipsize, narrowGroupNames } from "../labels.js";
+import { clamp, ellipsize } from "../labels.js";
 import { withChart } from "./with-chart.js";
 
-const SUBS = [["families", "Families"], ["groups", "Repo groups"], ["circle", "Circle"], ["table", "Table"]];
-const REPO_LIST_LIMIT = 40;
+const SUBS = [["circle", "Circle"], ["table", "Table"]];
 const familyColour = (name) => colourVar(slotFor(name, DAPR_FAMILIES, DAPR_FAMILY_SLOTS));
 const hashFor = (state, changes) => format({ ...state, ...changes });
 
 // Runs draw(d3) once D3 has loaded and again whenever the box changes width.
 // Returns a dispose function.
 const withD3 = (box, what, draw) => withChart(box, "D3", what, loadD3, draw);
-
-// Repo names for the status line of the hovered chord arc, cut off after a limit.
-function repoNames(repos) {
-  const shown = repos.slice(0, REPO_LIST_LIMIT).join(", ");
-  return repos.length > REPO_LIST_LIMIT ? `${shown} and ${repos.length - REPO_LIST_LIMIT} more` : shown;
-}
-
-// Chord diagram with a label per arc. spec: { matrix, labels: [{name, narrow?, count, title}], arcFill(i),
-// ribbonFill(chord), sortGroups, centreOn, enter(i), leave(), select(i), canSelect(i), aria }.
-// centreOn: number of leading arcs to centre on the top of the circle. `narrow` is the drawn text on a
-// narrow chart; the title always has the full name.
-function drawChord(d3, figure, spec) {
-  d3.select(figure).selectAll("svg").remove();
-  const width = clamp(figure.clientWidth || 640, 280, 760);
-  const margin = Math.round(width * (width < 520 ? 0.3 : 0.24));
-  const outer = width / 2 - margin;
-  const inner = outer - 14;
-  const layout = d3.chord().padAngle(0.04).sortSubgroups(d3.descending);
-  layout.sortGroups("sortGroups" in spec ? spec.sortGroups : d3.descending);
-  const chords = layout(spec.matrix);
-  if (spec.centreOn) {
-    const lead = chords.groups.filter((g) => g.index < spec.centreOn);
-    const shift = -(lead[0].startAngle + lead[lead.length - 1].endAngle) / 2;
-    for (const g of chords.groups) { g.startAngle += shift; g.endAngle += shift; }
-    for (const c of chords) {
-      for (const end of [c.source, c.target]) { end.startAngle += shift; end.endAngle += shift; }
-    }
-  }
-  const svg = d3.select(figure).insert("svg", "figcaption")
-    .attr("viewBox", [-width / 2, -width / 2, width, width]).attr("class", "chord-svg")
-    .attr("role", "group").attr("aria-label", spec.aria);
-  const ribbons = svg.append("g").selectAll("path").data(chords).join("path")
-    .attr("class", "chord-ribbon").attr("d", d3.ribbon().radius(inner - 1))
-    .style("fill", spec.ribbonFill);
-  const groups = svg.append("g").selectAll("g").data(chords.groups).join("g");
-  const arcs = groups.append("path").attr("class", "chord-arc")
-    .attr("d", d3.arc().innerRadius(inner).outerRadius(outer))
-    .style("fill", (g) => spec.arcFill(g.index))
-    .classed("clickable", (g) => spec.canSelect(g.index))
-    .attr("tabindex", (g) => (spec.canSelect(g.index) ? 0 : null))
-    .attr("role", (g) => (spec.canSelect(g.index) ? "button" : null))
-    .attr("aria-label", (g) => spec.labels[g.index].title);
-  arcs.append("title").text((g) => spec.labels[g.index].title);
-
-  // Narrow charts have no room beside the arcs for the count: it stays in the tooltip and the status line.
-  const withCount = width >= 520;
-  const maxChars = Math.max(6, Math.floor((margin - 12) / 6.2));
-  groups.append("text").attr("class", "chord-label").attr("dy", "0.35em")
-    .attr("transform", (g) => {
-      const mid = (g.startAngle + g.endAngle) / 2;
-      return `rotate(${(mid * 180) / Math.PI - 90}) translate(${outer + 6})${mid > Math.PI ? " rotate(180)" : ""}`;
-    })
-    .attr("text-anchor", (g) => ((g.startAngle + g.endAngle) / 2 > Math.PI ? "end" : "start"))
-    .each(function eachLabel(g) {
-      const l = spec.labels[g.index];
-      const text = d3.select(this);
-      text.append("tspan").text(ellipsize(withCount ? l.name : (l.narrow ?? l.name), maxChars));
-      if (withCount) text.append("tspan").attr("class", "muted").text(` ${l.count}`);
-    });
-
-  const clear = () => { ribbons.classed("dim", false); spec.leave(); };
-  arcs.on("mouseenter focus", (event, g) => {
-    ribbons.classed("dim", (c) => c.source.index !== g.index && c.target.index !== g.index);
-    spec.enter(g.index);
-  })
-    .on("mouseleave blur", clear)
-    .on("click", (event, g) => { if (spec.canSelect(g.index)) spec.select(g.index); })
-    .on("keydown", (event, g) => {
-      if ((event.key === "Enter" || event.key === " ") && spec.canSelect(g.index)) { event.preventDefault(); spec.select(g.index); }
-    });
-}
 
 // A figure for a diagram, with a hint under it, and a status line for the hovered item.
 function diagramBox(hint) {
@@ -102,106 +28,6 @@ function diagramBox(hint) {
 }
 
 const emptyState = (msg) => h("p", { class: "muted" }, msg);
-
-// ---- Families ----
-
-const arcLabels = (names, counts) => names.map((name, i) => ({
-  name, count: countLabel(counts[i]), title: `${name}: ${countLabel(counts[i])}`,
-}));
-
-function familiesView(state, index, body, opts) {
-  const chord = familyChord(index, opts);
-  const box = diagramBox("Select a family to see its packages. Hover to see the repos.");
-  body.append(h("p", { class: "muted" },
-    "A ribbon joins two Dapr package families when repos use both. An arc is sized by the repos that use the family."),
-  box.figure, box.status);
-  const spec = {
-    matrix: chord.matrix,
-    labels: arcLabels(chord.names, chord.repoCounts),
-    arcFill: (i) => familyColour(chord.names[i]),
-    ribbonFill: (c) => familyColour(chord.names[c.source.index]),
-    canSelect: () => true,
-    enter: (i) => { box.status.textContent = `${chord.names[i]}: ${repoNames(chord.repos[i])}`; },
-    leave: () => { box.status.textContent = ""; },
-    select: (i) => { location.hash = hashFor(state, { family: chord.names[i] }); },
-    aria: "Dapr package families that are used together",
-  };
-  return withD3(box.figure, "family chart", (d3) => drawChord(d3, box.figure, spec));
-}
-
-function packagesView(state, index, body, opts) {
-  const family = state.family;
-  const chord = packageChord(index, family, opts);
-  body.append(h("p", {}, h("a", { href: hashFor(state, { family: null }) }, "Back to all families")),
-    h("h3", {}, `${family} packages`));
-  if (!chord.names.length) {
-    body.append(emptyState(`No ${family} package is used under the current filter.`));
-    return () => {};
-  }
-  const box = diagramBox("Select a package to open it. Hover to see the repos.");
-  body.append(h("p", { class: "muted" },
-    "A ribbon joins two packages when repos use both. Packages used by few repos are grouped as Other."),
-  box.figure, box.status);
-  const fill = (i) => (chord.ids[i] == null ? "var(--other)" : familyColour(family));
-  const spec = {
-    matrix: chord.matrix,
-    labels: arcLabels(chord.names, chord.repoCounts),
-    arcFill: fill,
-    ribbonFill: (c) => fill(c.source.index),
-    canSelect: (i) => chord.ids[i] != null,
-    enter: (i) => { box.status.textContent = `${chord.names[i]}: ${repoNames(chord.repos[i])}`; },
-    leave: () => { box.status.textContent = ""; },
-    select: (i) => { location.hash = format({ view: "package", pkg: chord.ids[i], eco: state.eco }); },
-    aria: `Packages in ${family} that are used together`,
-  };
-  return withD3(box.figure, "package chart", (d3) => drawChord(d3, box.figure, spec));
-}
-
-// ---- Repo groups ----
-
-function groupsView(state, index, body, opts) {
-  const data = groupChord(index, opts);
-  const G = data.groups.length;
-  const size = G + data.families.length;
-  // Square matrix, groups first and then families; only group-family cells are filled.
-  const matrix = Array.from({ length: size }, () => new Array(size).fill(0));
-  const gi = new Map(data.groups.map((g, i) => [g.name, i]));
-  const fi = new Map(data.families.map((f, i) => [f, G + i]));
-  const familyTotal = new Map(data.families.map((f) => [f, 0]));
-  for (const l of data.links) {
-    matrix[gi.get(l.group)][fi.get(l.family)] = l.value;
-    matrix[fi.get(l.family)][gi.get(l.group)] = l.value;
-    familyTotal.set(l.family, familyTotal.get(l.family) + l.value);
-  }
-  const groupNames = data.groups.map((g) => g.name);
-  const narrowNames = narrowGroupNames(groupNames);
-  const labels = [
-    ...arcLabels(groupNames, data.groups.map((g) => g.repos.length)).map((l, i) => ({ ...l, narrow: narrowNames[i] })),
-    ...arcLabels(data.families, data.families.map((f) => familyTotal.get(f))),
-  ];
-  const box = diagramBox("Repo groups are on the top, families on the bottom. Select a group to list its repos, a family to see its packages.");
-  const list = h("div", { "aria-live": "polite" });
-  body.append(h("p", { class: "muted" },
-    "A ribbon joins a repo group to a family, sized by the repos in the group that use the family."),
-  box.figure, box.status, list);
-  const spec = {
-    matrix, labels, sortGroups: null, centreOn: G,
-    arcFill: (i) => (i < G ? "var(--muted)" : familyColour(data.families[i - G])),
-    ribbonFill: (c) => familyColour(data.families[Math.max(c.source.index, c.target.index) - G]),
-    canSelect: () => true,
-    enter: (i) => { box.status.textContent = labels[i].title; },
-    leave: () => { box.status.textContent = ""; },
-    select: (i) => {
-      if (i >= G) { location.hash = format({ ...state, sub: null, family: data.families[i - G] }); return; }
-      const g = data.groups[i];
-      list.replaceChildren(h("h3", {}, `${g.name}: ${countLabel(g.repos.length)}`),
-        h("ul", { class: "pkg-list" }, g.repos.map((r) => h("li", {},
-          h("a", { href: format({ view: "repo", repo: r, eco: state.eco }) }, r)))));
-    },
-    aria: "Repo groups and the Dapr package families they use",
-  };
-  return withD3(box.figure, "group chart", (d3) => drawChord(d3, box.figure, spec));
-}
 
 // ---- Circle ----
 
@@ -317,12 +143,12 @@ function tableView(state, index, body) {
 }
 
 export function render(view, state, index, root) {
-  const sub = SUBS.some(([key]) => key === state.sub) ? state.sub : "families";
+  const sub = state.sub === "table" ? "table" : "circle";
   const opts = { ecosystems: state.eco, indirect: state.indirect };
 
   const subNav = h("nav", { class: "subnav", "aria-label": "Dapr views" },
     SUBS.map(([key, label]) => h("a", {
-      href: hashFor(state, { view: "dapr", sub: key === "families" ? null : key, family: null }),
+      href: hashFor(state, { view: "dapr", sub: key === "circle" ? null : key }),
       "aria-current": key === sub ? "page" : null,
     }, label)));
   const indirect = h("label", { class: "check" },
@@ -335,15 +161,13 @@ export function render(view, state, index, root) {
 
   if (sub === "table") return tableView(state, index, body);
 
-  // The chord and circle views need package families, which older data files do not have.
-  if (!familyChord(index, opts).names.length) {
+  // The circle needs package families, which older data files do not have.
+  if (!circleData(index, opts).packages.length) {
     const unfamilied = [...index.packages.values()].some((p) => p.category === "dapr" && !p.family);
     body.append(emptyState(unfamilied
       ? "Re-run the collector to get package families."
       : "No Dapr packages in the selected ecosystems."));
     return undefined;
   }
-  if (sub === "groups") return groupsView(state, index, body, opts);
-  if (sub === "circle") return circleView(state, index, body, opts);
-  return state.family ? packagesView(state, index, body, opts) : familiesView(state, index, body, opts);
+  return circleView(state, index, body, opts);
 }

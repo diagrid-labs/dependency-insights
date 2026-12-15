@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, repoGroup, familyChord, packageChord, groupChord, circleData, diagridFlow } from "../js/insights.js";
+import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -42,49 +42,10 @@ test("sharedCore lists ours first", () => {
   assert.deepEqual(sharedCore(ix).ours, []);
 });
 
-test("familyChord counts direct uses by default", () => {
-  const c = familyChord(ix);
-  assert.deepEqual(c.names, ["Dapr .NET", "Dapr Agents", "Dapr Python"]);
-  assert.deepEqual(c.repoCounts, [2, 1, 1]);
-  assert.deepEqual(c.matrix, [[2, 0, 0], [0, 0, 1], [0, 1, 0]]);
-  assert.deepEqual(c.repos[0], ["o1/b", "o2/e"]);
-});
-test("familyChord with indirect uses", () => {
-  const c = familyChord(ix, { indirect: true });
-  assert.deepEqual(c.repoCounts, [2, 2, 2]);
-  assert.deepEqual(c.matrix, [[2, 0, 0], [0, 0, 2], [0, 2, 0]]);
-});
-test("familyChord empty under an npm-only filter", () => {
-  assert.deepEqual(familyChord(ix, { ecosystems: ["npm"] }), { names: [], repoCounts: [], repos: [], matrix: [] });
-});
-test("familyChord returns no families when data has none", () => {
-  const old = buildIndex({ ...fixture, packages: fixture.packages.map(({ family, ...p }) => p) });
-  assert.deepEqual(familyChord(old).names, []);
-});
-test("packageChord inside a family", () => {
-  const c = packageChord(ix, "Dapr .NET", { indirect: true });
-  assert.deepEqual(c.names, ["Dapr.Client", "Dapr.Common"]);
-  assert.deepEqual(c.matrix, [[1, 1], [1, 0]]);
-});
-test("packageChord folds extra packages into Other", () => {
-  const c = packageChord(ix, "Dapr .NET", { indirect: true, maxArcs: 1 });
-  assert.deepEqual(c.names, ["Other"]);
-  assert.deepEqual(c.ids, [null]);
-  assert.deepEqual(c.repoCounts, [2]);
-});
-test("groupChord merges single-repo groups", () => {
-  const g = groupChord(ix);
-  assert.deepEqual(g.groups, [{ name: "o1 · other", repos: ["o1/b", "o1/c"] }, { name: "o2 · other", repos: ["o2/e"] }]);
-  assert.deepEqual(g.links.filter((l) => l.group === "o1 · other").map((l) => [l.family, l.value]).sort(),
-    [["Dapr .NET", 1], ["Dapr Agents", 1], ["Dapr Python", 1]]);
-});
 test("circleData", () => {
   const c = circleData(ix);
   assert.deepEqual(c.repos.map((r) => r.id), ["o1/b", "o1/c", "o2/e"]);
   assert.equal(c.lines.length, 4);
-});
-test("repoGroup", () => {
-  assert.equal(repoGroup({ org: "o2", language: null }), "o2 · other");
 });
 
 test("diagridFlow follows version-matched links one hop", () => {
@@ -116,8 +77,6 @@ test("an npm-only filter leaves npm usage and no Dapr data", () => {
     external: [{ id: "pkg:npm/left-pad", name: "left-pad", category: "external", ecosystem: "npm", repoCount: 2 }],
     externalTotal: 1,
   });
-  assert.deepEqual(packageChord(ix, "Dapr .NET", NPM), { names: [], ids: [], repoCounts: [], repos: [], matrix: [] });
-  assert.deepEqual(groupChord(ix, NPM), { groups: [], families: [], links: [] });
   assert.deepEqual(circleData(ix, NPM), { repos: [], packages: [], lines: [] });
 });
 
@@ -141,22 +100,4 @@ test("diagridFlow adds repos that use a Diagrid package indirectly only when ask
 
 test("diagridFlow with indirect on the plain fixture", () => {
   assert.deepEqual(diagridFlow(ix, { indirect: true }), diagridFlow(ix));
-});
-
-test("groupChord keeps a multi-repo group unmerged", () => {
-  const repo = (id, language) => ({ id, org: "org", url: `https://github.com/${id}`, language, ref: "main", sha: id, status: "ok" });
-  const use = (r, p) => ({ repo: r, package: p, version: "1", versionSpec: null, direct: true, source: "sbom" });
-  const small = buildIndex({
-    ...fixture,
-    orgs: ["org"],
-    repos: [repo("org/a", "Go"), repo("org/b", "Go"), repo("org/c", "Rust")],
-    packages: [{ id: "pkg:golang/dapr", ecosystem: "golang", name: "dapr", category: "dapr", family: "Dapr Go" }],
-    uses: [use("org/a", "pkg:golang/dapr"), use("org/b", "pkg:golang/dapr"), use("org/c", "pkg:golang/dapr")],
-    links: [],
-  });
-  assert.deepEqual(groupChord(small), {
-    groups: [{ name: "org · Go", repos: ["org/a", "org/b"] }, { name: "org · other", repos: ["org/c"] }],
-    families: ["Dapr Go"],
-    links: [{ group: "org · Go", family: "Dapr Go", value: 2 }, { group: "org · other", family: "Dapr Go", value: 1 }],
-  });
 });

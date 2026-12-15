@@ -1,6 +1,6 @@
 // Pure data functions for the views built on the index. No DOM.
 //   Overview, Repos, Reuse   landscapeTree, fingerprints, reuseBuckets, sharedCore
-//   Dapr tab                 familyChord, packageChord, groupChord, circleData (and repoGroup)
+//   Dapr tab                 circleData
 //   Diagrid tab              diagridFlow
 import { ecoAllowed, dependenciesOf } from "./data.js";
 import { DAPR_FAMILIES } from "./palette.js";
@@ -104,8 +104,6 @@ export function sharedCore(index, { ecosystems = null, minRepos = 10, externalLi
 
 // ---- Dapr tab ----
 
-export const repoGroup = (repo) => `${repo.org} · ${repo.language ?? "other"}`;
-
 // Uses of Dapr packages (category dapr, non-null family) as [{ repo, pkg }], one per repo and package.
 function daprUses(index, { ecosystems = null, indirect = false } = {}) {
   const allowed = ecoAllowed(ecosystems);
@@ -123,107 +121,6 @@ function daprUses(index, { ecosystems = null, indirect = false } = {}) {
     }
   }
   return out;
-}
-
-// Chord data from repo -> Set(arc key). Arcs sorted by repo count desc, then label.
-function chordOf(arcsByRepo, label) {
-  const repoSets = new Map();
-  for (const [repo, keys] of arcsByRepo) {
-    for (const k of keys) {
-      if (!repoSets.has(k)) repoSets.set(k, []);
-      repoSets.get(k).push(repo);
-    }
-  }
-  const keys = [...repoSets.keys()].sort(
-    (a, b) => repoSets.get(b).length - repoSets.get(a).length || cmp(lower(label(a)), lower(label(b))),
-  );
-  const n = keys.length;
-  const matrix = keys.map(() => new Array(n).fill(0));
-  for (const set of arcsByRepo.values()) {
-    const idx = keys.filter((k) => set.has(k)).map((k) => keys.indexOf(k));
-    if (idx.length === 1) matrix[idx[0]][idx[0]]++;
-    for (const i of idx) for (const j of idx) if (i !== j) matrix[i][j]++;
-  }
-  return {
-    keys,
-    names: keys.map(label),
-    repoCounts: keys.map((k) => repoSets.get(k).length),
-    repos: keys.map((k) => repoSets.get(k).sort()),
-    matrix,
-  };
-}
-
-function groupByRepo(uses, keyOf) {
-  const m = new Map();
-  for (const { repo, pkg } of uses) {
-    if (!m.has(repo)) m.set(repo, new Set());
-    m.get(repo).add(keyOf(pkg));
-  }
-  return m;
-}
-
-export function familyChord(index, opts = {}) {
-  const c = chordOf(groupByRepo(daprUses(index, opts), (p) => p.family), (k) => k);
-  return { names: c.names, repoCounts: c.repoCounts, repos: c.repos, matrix: c.matrix };
-}
-
-export function packageChord(index, family, { maxArcs = 20, ...opts } = {}) {
-  const uses = daprUses(index, opts).filter(({ pkg }) => pkg.family === family);
-  const perPkg = new Map();
-  for (const { repo, pkg } of uses) {
-    if (!perPkg.has(pkg.id)) perPkg.set(pkg.id, new Set());
-    perPkg.get(pkg.id).add(repo);
-  }
-  const ranked = [...perPkg.keys()].sort(
-    (a, b) => perPkg.get(b).size - perPkg.get(a).size
-      || cmp(lower(index.packages.get(a).name), lower(index.packages.get(b).name)),
-  );
-  const kept = new Set(ranked.length > maxArcs ? ranked.slice(0, maxArcs - 1) : ranked);
-  const OTHER = "\0other";
-  const c = chordOf(groupByRepo(uses, (p) => (kept.has(p.id) ? p.id : OTHER)),
-    (k) => (k === OTHER ? "Other" : index.packages.get(k).name));
-  // "Other" always last, whatever its count.
-  const order = c.keys.map((_, i) => i).sort((a, b) => (c.keys[a] === OTHER) - (c.keys[b] === OTHER) || a - b);
-  const pick = (arr) => order.map((i) => arr[i]);
-  return {
-    names: pick(c.names),
-    ids: pick(c.keys).map((k) => (k === OTHER ? null : k)),
-    repoCounts: pick(c.repoCounts),
-    repos: pick(c.repos),
-    matrix: order.map((i) => order.map((j) => c.matrix[i][j])),
-  };
-}
-
-export function groupChord(index, opts = {}) {
-  const uses = daprUses(index, opts);
-  const repoFamilies = groupByRepo(uses, (p) => p.family);
-  const initial = new Map();
-  for (const repo of repoFamilies.keys()) {
-    const g = repoGroup(index.repos.get(repo));
-    if (!initial.has(g)) initial.set(g, []);
-    initial.get(g).push(repo);
-  }
-  const merged = new Map();
-  for (const [name, repos] of initial) {
-    const target = repos.length === 1 ? `${index.repos.get(repos[0]).org} · other` : name;
-    if (!merged.has(target)) merged.set(target, []);
-    merged.get(target).push(...repos);
-  }
-  const groups = [...merged].map(([name, repos]) => ({ name, repos: repos.sort() }))
-    .sort((a, b) => b.repos.length - a.repos.length || cmp(lower(a.name), lower(b.name)));
-  const familyRepos = new Map();
-  for (const [repo, fams] of repoFamilies) {
-    for (const f of fams) familyRepos.set(f, (familyRepos.get(f) || 0) + 1);
-  }
-  const families = [...familyRepos.keys()].sort((a, b) => familyRepos.get(b) - familyRepos.get(a) || cmp(lower(a), lower(b)));
-  const links = [];
-  for (const g of groups) {
-    for (const family of families) {
-      const value = g.repos.filter((r) => repoFamilies.get(r).has(family)).length;
-      if (value > 0) links.push({ group: g.name, family, value });
-    }
-  }
-  return { groups, families, links };
 }
 
 export function circleData(index, opts = {}) {

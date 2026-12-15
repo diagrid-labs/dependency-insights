@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distinctEllipsis, narrowGroupNames, ellipsize, ellipsizeStart, repoLabel, sharedPrefix, columnLabels, clamp } from "../js/labels.js";
+import { distinctEllipsis, ellipsize, ellipsizeStart, repoLabel, sharedPrefix, columnLabels, clamp } from "../js/labels.js";
 
 test("clamp and ellipsize", () => {
   assert.equal(clamp(5, 1, 3), 3);
@@ -19,11 +19,6 @@ test("distinctEllipsis cuts colliding labels from the front", () => {
 test("repoLabel drops the org", () => {
   assert.equal(repoLabel("diagrid-labs/dapr-stats"), "dapr-stats");
   assert.equal(repoLabel("plain"), "plain");
-});
-test("narrowGroupNames drops the org unless two groups share the rest", () => {
-  const names = ["acme-labs · Python", "acme-labs · other", "acmeio · other", "Dapr .NET"];
-  assert.deepEqual(narrowGroupNames(names), ["Python", "labs · other", "io · other", "Dapr .NET"]);
-  assert.deepEqual(narrowGroupNames(["a · other", "b · other"]), ["a · other", "b · other"]);
 });
 test("sharedPrefix stops at a separator", () => {
   assert.equal(sharedPrefix(["diagrid", "diagrid-agent-mastra", "diagrid-agent-adk"]), "diagrid");
