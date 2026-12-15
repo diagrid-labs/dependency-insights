@@ -60,16 +60,32 @@ From the repo root:
 python -m http.server
 ```
 
-Open `http://localhost:8000/viewer/`. The viewer has six views:
+Open `http://localhost:8000/viewer/`. The viewer has ten views:
 
-- **Overview**: totals, the most used Diagrid and Dapr packages, and a table of which repos use them.
+- **Overview**: totals, a zoomable landscape of packed circles (ecosystem, then category, then package), the most used Diagrid and Dapr packages, and a table of which repos use them.
+- **Dapr**: how repos use Dapr packages, grouped by package family. Four sub-views: a chord of families that share repos (select a family to list its packages), a chord between repo groups (organization and language) and families, a circle with repos on one half, packages on the other and a bundled line per use, and the repo by package table.
+- **Diagrid**: a flow from repos to Diagrid packages to the Dapr packages they depend on.
+- **Repos**: one row per repo with a stacked bar of its packages per ecosystem. The scale is shared, so bar length compares repos. A log scale option helps when a few repos are much larger than the rest.
+- **Reuse**: how many repos use each package, as a bar per bucket (used by 1 repo, 2 repos, and so on). Select a bar to list its packages. The shared core lists the packages used by the most repos.
 - **Search**: find packages by part of a name or purl, filter them, and export the matching repos to `repos.txt` (one URL per line).
 - **Repo**: the dependencies of one repo, browsable level by level.
 - **Package**: which repos use a package, in which versions, whether directly or through another package ("Via"), and the chain of packages that brings it in ("Why?").
 - **Graph**: a network of repos and packages.
 - **Orbit**: a repo with its dependencies orbiting around it.
 
+The Dapr and Diagrid views count direct uses only. Turn on **Include indirect uses** to also count repos that reach a package through another package.
+
+Colours follow the entity: each package family and ecosystem keeps the same colour in every view, in light and dark mode. The colours come from one fixed set of eight slots in `viewer/styles.css`; anything beyond the eighth is grey.
+
 The current view, search and filters are kept in the URL, so any view can be bookmarked or shared. The ecosystem filter leaves out GitHub Actions by default; turn it on to include them.
+
+## Package families
+
+A family groups the Diagrid or Dapr packages of one language, for example "Dapr .NET" or "Diagrid Python". The collector sets `family` on every package in `data/graph.json`, and the Dapr and Diagrid views read it from there.
+
+The rules live in `FAMILY_RULES` in [`collector/config.py`](collector/config.py), per ecosystem, as ordered `(category, prefix, label)` entries. A rule matches when the package has that category and its display name starts with the prefix (case-insensitive). The first matching rule wins, so a more specific prefix goes before a general one (`io.dapr.spring` before `io.dapr`). A package that matches no rule gets its category plus the ecosystem's label from `ECOSYSTEM_LABELS`, for example "Dapr Go" or "Diagrid JS". External packages have no family.
+
+Rules are applied when the collector runs. After changing them, run `uv run collect` again to update `data/graph.json`.
 
 ## The data file
 
