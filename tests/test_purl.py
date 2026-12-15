@@ -1,3 +1,6 @@
+import pytest
+
+from collector import config, purl
 from collector.purl import classify, exact_version, package_id, parse
 
 
@@ -73,3 +76,35 @@ def test_exact_version_wildcards_are_specs():
 def test_parse_unencoded_npm_scope_without_version():
     assert parse("pkg:npm/@diagrid/core") == ("npm", "@diagrid/core", None)
     assert parse("pkg:npm/@diagrid/core@1.2.3") == ("npm", "@diagrid/core", "1.2.3")
+
+
+@pytest.mark.parametrize("eco,name,cat,expected", [
+    ("nuget", "Dapr.Workflow", "dapr", "Dapr .NET"),
+    ("nuget", "Diagrid.AI.Microsoft.AgentFramework", "diagrid", "Diagrid .NET"),
+    ("pypi", "dapr-agents", "dapr", "Dapr Agents"),
+    ("pypi", "dapr-ext-workflow", "dapr", "Dapr Python"),
+    ("pypi", "dapr", "dapr", "Dapr Python"),
+    ("pypi", "diagrid-core", "diagrid", "Diagrid Python"),
+    ("maven", "io.dapr.spring:dapr-spring-boot-starter", "dapr", "Dapr Spring"),
+    ("maven", "io.dapr:dapr-sdk", "dapr", "Dapr Java"),
+    ("maven", "io.diagrid:diagrid-spring-ai-memory", "diagrid", "Diagrid Java"),
+    ("golang", "github.com/dapr/kit", "dapr", "Dapr Go"),
+    ("golang", "github.com/diagridio/go-ai", "diagrid", "Diagrid Go"),
+    ("npm", "@dapr/dapr", "dapr", "Dapr JS"),
+    ("npm", "@diagrid/agent-mastra", "diagrid", "Diagrid JS"),
+    ("cargo", "dapr", "dapr", "Dapr Rust"),
+    ("cargo", "diagrid-goose", "diagrid", "Diagrid Rust"),
+])
+def test_family_of(eco, name, cat, expected):
+    assert purl.family_of(eco, name, cat) == expected
+
+
+def test_family_of_external_is_none():
+    assert purl.family_of("npm", "left-pad", "external") is None
+
+
+def test_family_rules_agree_with_their_category():
+    for eco, rules in config.FAMILY_RULES.items():
+        for category, prefix, label in rules:
+            assert label.lower().startswith(category)
+            assert purl.classify(eco, prefix + "x") == category

@@ -44,6 +44,17 @@ def classify(ecosystem: str, name: str) -> str:
     return "external"
 
 
+def family_of(ecosystem: str, name: str, category: str) -> str | None:
+    """The package family, such as "Dapr .NET", or None for an external package."""
+    if category == "external":
+        return None
+    lowered = name.lower()
+    for rule_category, prefix, label in config.FAMILY_RULES.get(ecosystem, ()):
+        if rule_category == category and lowered.startswith(prefix):
+            return label
+    return f"{category.capitalize()} {config.ECOSYSTEM_LABELS.get(ecosystem, ecosystem)}"
+
+
 def exact_version(raw: str | None) -> tuple[str | None, str | None]:
     """Return (version, version_spec): exact versions and ranges never mix."""
     if not raw:

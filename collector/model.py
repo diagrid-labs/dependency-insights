@@ -19,6 +19,7 @@ class Package:
     ecosystem: str
     name: str
     category: str
+    family: str | None = None
 
 
 @dataclass(frozen=True)

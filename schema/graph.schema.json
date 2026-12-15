@@ -40,7 +40,8 @@
         "id": { "$ref": "#/$defs/packageId" },
         "ecosystem": { "type": "string" },
         "name": { "type": "string" },
-        "category": { "enum": ["diagrid", "dapr", "external"] }
+        "category": { "enum": ["diagrid", "dapr", "external"] },
+        "family": { "type": ["string", "null"] }
       }
     },
     "use": {

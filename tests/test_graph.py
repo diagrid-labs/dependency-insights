@@ -138,7 +138,7 @@ def test_collect_fills_dotnet_versions_and_expands_nuget(fake_client):
     # A package known only from a registry link takes the registry's display name.
     pkgs = {p["id"]: p for p in doc["packages"]}
     assert pkgs["pkg:nuget/dapr.common"] == {"id": "pkg:nuget/dapr.common", "ecosystem": "nuget",
-                                             "name": "Dapr.Common", "category": "dapr"}
+                                             "name": "Dapr.Common", "category": "dapr", "family": "Dapr .NET"}
 
 
 def test_only_build_files_are_fetched(tmp_path):
@@ -314,3 +314,19 @@ def test_dedupe_keeps_distinct_ranges_when_version_is_unknown():
     b = Use("o/r", "pkg:npm/x", None, "^2.0.0", True, "sbom")
     assert dedupe_uses([a, b]) == [a, b]
     assert dedupe_uses([a, a]) == [a]
+
+
+def test_packages_carry_a_family_and_externals_have_none(fake_client):
+    doc = collect(fake_client, ["diagrid-labs"])
+    jsonschema.validate(doc, SCHEMA)
+    pkgs = doc["packages"]
+    assert all("family" in p for p in pkgs)
+    assert all((p["family"] is None) == (p["category"] == "external") for p in pkgs)
+    assert any(p["family"] for p in pkgs)
+
+
+def test_summary_lists_repos_per_family():
+    doc = doc_with(unknown=0, ranges=0)
+    for p in doc["packages"]:
+        p["family"] = None if p["category"] == "external" else "Dapr Python"
+    assert "repos per family: Dapr Python " in summary(doc)

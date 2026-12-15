@@ -77,7 +77,8 @@ def _package_from_id(package_id: str) -> Package:
     """A Package for an id with no SBOM entry: the registry's display name if known, else the id's name."""
     ecosystem, _, name = package_id.removeprefix("pkg:").partition("/")
     name = registry.display_name(package_id) or name
-    return Package(package_id, ecosystem, name, purl.classify(ecosystem, name))
+    category = purl.classify(ecosystem, name)
+    return Package(package_id, ecosystem, name, category, purl.family_of(ecosystem, name, category))
 
 
 def collect(client: Client, orgs: Iterable[str], only_repo: str | None = None) -> dict:
@@ -140,7 +141,8 @@ def collect(client: Client, orgs: Iterable[str], only_repo: str | None = None) -
             for r in out_repos
         ],
         "packages": [
-            {"id": p.id, "ecosystem": p.ecosystem, "name": p.name, "category": p.category}
+            {"id": p.id, "ecosystem": p.ecosystem, "name": p.name, "category": p.category,
+             "family": p.family}
             for p in sorted(packages.values(), key=lambda p: p.id)
         ],
         "uses": [
@@ -166,6 +168,13 @@ def summary(doc: dict, failed_lookups: int = 0) -> str:
     use_ecos = Counter(u["package"].removeprefix("pkg:").partition("/")[0] for u in doc["uses"])
     repos_by_cat = {c: {u["repo"] for u in doc["uses"] if category_of.get(u["package"]) == c}
                     for c in ("diagrid", "dapr")}
+    family_of = {p["id"]: p.get("family") for p in doc["packages"]}
+    family_repos: dict[str, set[str]] = {}
+    for u in doc["uses"]:
+        family = family_of.get(u["package"])
+        if family:
+            family_repos.setdefault(family, set()).add(u["repo"])
+    by_family = sorted(family_repos.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     unknown = sum(1 for u in doc["uses"] if u["version"] is None and u["versionSpec"] is None)
     ranges = sum(1 for u in doc["uses"] if u["version"] is None and u["versionSpec"] is not None)
     with_deps = {u["repo"] for u in doc["uses"]}
@@ -178,6 +187,7 @@ def summary(doc: dict, failed_lookups: int = 0) -> str:
         f"package uses: {len(doc['uses'])}",
         "package uses by category: " + ", ".join(f"{c} {use_cats[c]}" for c in CATEGORIES),
         "package uses by ecosystem: " + ", ".join(f"{e} {n}" for e, n in sorted(use_ecos.items())),
+        "repos per family: " + ", ".join(f"{f} {len(r)}" for f, r in by_family),
         f"links: {len(doc['links'])}",
         f"unknown versions: {unknown}",
         f"range-only versions: {ranges}",

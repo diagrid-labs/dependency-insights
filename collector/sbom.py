@@ -40,7 +40,8 @@ def parse_sbom(doc: dict, repo_id: str) -> tuple[list[Package], list[Use], list[
         version, spec = _version_of(raw_version, entry.get("versionInfo"))
         elements[entry["SPDXID"]] = (pid, version, spec)
         if pid not in packages:
-            packages[pid] = Package(pid, ecosystem, name, purl_mod.classify(ecosystem, name))
+            category = purl_mod.classify(ecosystem, name)
+            packages[pid] = Package(pid, ecosystem, name, category, purl_mod.family_of(ecosystem, name, category))
 
     direct_ids: set[str] = set()
     links: dict[Link, None] = {}
