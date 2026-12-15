@@ -2,22 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
+import { languageCounts, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
 
-test("landscapeTree groups by ecosystem then category", () => {
-  const t = landscapeTree(ix);
-  assert.deepEqual(t.children.map((c) => c.name), ["npm", "nuget", "pypi"]);
-  const pypi = t.children[2];
-  assert.deepEqual(pypi.children.map((c) => c.name), ["diagrid", "dapr", "external"]);
-  assert.deepEqual(pypi.children[1].children.map((p) => [p.name, p.value]), [["dapr", 2], ["dapr-agents", 2]]);
-  assert.deepEqual(pypi.children[2].children.map((p) => [p.name, p.value]), [["httpx", 3]]);
+test("languageCounts counts direct Dapr and Diagrid use per language", () => {
+  assert.deepEqual(languageCounts(ix), [
+    { ecosystem: "nuget", name: ".NET",
+      dapr: { packages: 1, repos: 2, families: ["Dapr .NET"] },
+      diagrid: { packages: 0, repos: 0, families: [] } },
+    { ecosystem: "pypi", name: "Python",
+      dapr: { packages: 2, repos: 1, families: ["Dapr Agents", "Dapr Python"] },
+      diagrid: { packages: 1, repos: 1, families: ["Diagrid Python"] } },
+  ]);
 });
-test("landscapeTree empty under an npm-only filter keeps only npm", () => {
-  assert.deepEqual(landscapeTree(ix, { ecosystems: ["npm"] }).children.map((c) => c.name), ["npm"]);
-  assert.deepEqual(landscapeTree(ix, { ecosystems: [] }).children, []);
+test("languageCounts empty under an npm-only filter", () => {
+  assert.deepEqual(languageCounts(ix, { ecosystems: ["npm"] }), []);
 });
 test("fingerprints", () => {
   const f = fingerprints(ix);
@@ -179,11 +180,7 @@ test("versionSpread empty under an npm-only filter", () => {
   assert.deepEqual(versionSpread(ix, { category: "dapr", ecosystems: ["npm"] }), []);
 });
 
-test("landscapeTree and reuse rows carry the family, so titles read name, family, id", () => {
-  const leaves = landscapeTree(ix).children.flatMap((e) => e.children.flatMap((c) => c.children));
-  const withFamily = leaves.filter((l) => ix.packages.get(l.id).family != null);
-  assert.ok(withFamily.length > 0);
-  for (const l of leaves) assert.equal(l.family, ix.packages.get(l.id).family ?? null);
+test("shared-core rows carry the family, so titles read name, family, id", () => {
   const core = sharedCore(ix, { ecosystems: null, externalLimit: Infinity });
   for (const r of [...core.ours, ...core.external]) assert.equal(r.family, ix.packages.get(r.id).family ?? null);
 });

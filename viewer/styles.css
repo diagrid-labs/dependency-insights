@@ -247,19 +247,6 @@ ol.chain li + li::before { content: "›"; margin: 0 0.45rem; color: var(--muted
 .graph-status { min-height: 1.4em; margin: 0.35rem 0 0; font-size: 0.9em; overflow-wrap: anywhere; }
 
 /* Landscape (Overview) */
-.landscape { margin: 0; max-width: 800px; }
-.ls-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
-.ls-bg { fill: transparent; cursor: zoom-out; }
-.ls-eco { fill: transparent; stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: pointer; }
-.ls-cat { fill: transparent; stroke: var(--border); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; cursor: pointer; }
-.ls-pkg { stroke: var(--bg); stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: pointer; }
-.ls-pkg:hover { stroke: var(--text); }
-.ls-pkg-diagrid { fill: var(--cat-diagrid); }
-.ls-pkg-dapr { fill: var(--cat-dapr); }
-.ls-pkg-external { fill: var(--cat-external); }
-.ls-label { text-anchor: middle; fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
-.ls-label-eco { font-weight: 600; }
-.landscape figcaption { font-size: 0.82em; margin-top: 0.4rem; }
 .ring { display: inline-block; width: 0.8em; height: 0.8em; border: 2px solid; border-radius: 50%; margin-right: 0.35em; vertical-align: baseline; }
 .swatch-fill { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: 0.35em; vertical-align: baseline; }
 
@@ -277,7 +264,7 @@ ol.chain li + li::before { content: "›"; margin: 0 0.45rem; color: var(--muted
 .fp-marks .cat { margin-right: 0; width: 0.9em; height: 0.9em; }
 
 /* Find fades: the same opacity the chart hovers fade to */
-.fp-row.dim, .vs-row.dim, .vs-dot.dim, .reuse-bar.dim, .pkg-list li.dim, .ls-dim { opacity: 0.3; }
+.fp-row.dim, .vs-row.dim, .vs-dot.dim, .reuse-bar.dim, .pkg-list li.dim { opacity: 0.3; }
 
 /* Reuse */
 .reuse { margin: 0; max-width: 720px; }
@@ -354,3 +341,28 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 
 /* Cytoscape network views (Dapr Clusters, Diagrid Network) */
 .net-canvas { width: 100%; height: clamp(360px, 70vh, 800px); border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }
+
+/* Overview: Dapr and Diagrid packages per language */
+.butterfly { margin: 1.25rem 0; }
+.bf-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.3rem 0.75rem; align-items: center; max-width: 60rem; }
+.bf-head { font-weight: 600; font-size: 0.9rem; color: var(--muted); }
+.bf-head.bf-dapr { text-align: right; }
+.bf-name { text-align: center; font-weight: 600; }
+.bf-cell { display: flex; align-items: center; gap: 0.4rem; min-width: 0; min-height: 1.75rem; color: var(--text); text-decoration: none; }
+.bf-dapr { flex-direction: row-reverse; }
+.bf-fill { flex: none; height: 1.25rem; width: calc(var(--bf-w) * 55%); min-width: 3px; border-radius: 3px; }
+.bf-dapr .bf-fill { background: var(--cat-dapr); }
+.bf-diagrid .bf-fill { background: var(--cat-diagrid); }
+.bf-text { font-size: 0.85em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bf-short { display: none; }
+.bf-bar:hover .bf-text { text-decoration: underline; }
+.bf-bar:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.bf-bar.dim { opacity: 0.3; }
+@media (max-width: 600px) {
+  .bf-grid { gap: 0.3rem 0.5rem; }
+  .bf-long { display: none; }
+  .bf-short { display: inline; }
+  .bf-fill { width: calc(var(--bf-w) * 50%); }
+  .bf-name { font-size: 0.85em; }
+}
+.bf-bar.lit .bf-fill { outline: 2px solid var(--text); outline-offset: 1px; }

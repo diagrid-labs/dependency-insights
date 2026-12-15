@@ -1,5 +1,5 @@
 // Pure data functions for the views built on the index. No DOM.
-//   Overview, Repos, Reuse   landscapeTree, fingerprints, reuseBuckets, sharedCore
+//   Overview, Repos, Reuse   languageCounts, fingerprints, reuseBuckets, sharedCore
 //   Dapr tab                 circleData
 //   Diagrid and Dapr chains  chainFlow, diagridFlow
 //   Versions views           versionSpread
@@ -7,7 +7,6 @@ import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
 import { DAPR_FAMILIES, ECOSYSTEM_ORDER } from "./palette.js";
 import { pkgLabel, ECOSYSTEM_NAMES } from "./labels.js";
 
-const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
 const lower = (s) => s.toLowerCase();
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -25,29 +24,31 @@ function packageRepoCounts(index, ecosystems) {
 
 const byCountThenName = (a, b) => b.repoCount - a.repoCount || cmp(lower(a.name), lower(b.name));
 
-export function landscapeTree(index, { ecosystems = null } = {}) {
-  const ecoMap = new Map();
-  for (const { pkg, repoCount } of packageRepoCounts(index, ecosystems)) {
-    if (!ecoMap.has(pkg.ecosystem)) ecoMap.set(pkg.ecosystem, new Map());
-    const cats = ecoMap.get(pkg.ecosystem);
-    if (!cats.has(pkg.category)) cats.set(pkg.category, []);
-    cats.get(pkg.category).push({
-      id: pkg.id, name: pkg.name, family: pkg.family ?? null, category: pkg.category, ecosystem: pkg.ecosystem, value: repoCount,
-    });
+// Direct Dapr and Diagrid use per language: distinct packages, distinct repos using them directly,
+// and the families of the packages. Rows follow ECOSYSTEM_ORDER; a language with neither is left out.
+export function languageCounts(index, { ecosystems = null } = {}) {
+  const allowed = ecoAllowed(ecosystems);
+  const cells = new Map();
+  for (const [repo, uses] of index.usesByRepo) {
+    for (const u of uses) {
+      if (!u.direct) continue;
+      const pkg = index.packages.get(u.package);
+      if (!pkg || (pkg.category !== "dapr" && pkg.category !== "diagrid") || !allowed(pkg.ecosystem)) continue;
+      const key = `${pkg.ecosystem}\0${pkg.category}`;
+      if (!cells.has(key)) cells.set(key, { packages: new Set(), repos: new Set(), families: new Set() });
+      const c = cells.get(key);
+      c.packages.add(pkg.id);
+      c.repos.add(repo);
+      if (pkg.family) c.families.add(pkg.family);
+    }
   }
-  const children = [...ecoMap]
-    .map(([eco, cats]) => ({
-      name: eco,
-      children: [...cats]
-        .map(([cat, leaves]) => ({
-          name: cat,
-          category: cat,
-          children: leaves.sort((a, b) => b.value - a.value || cmp(lower(a.name), lower(b.name))),
-        }))
-        .sort((a, b) => (CATEGORY_ORDER.indexOf(a.category) + 1 || 9) - (CATEGORY_ORDER.indexOf(b.category) + 1 || 9)),
-    }))
-    .sort((a, b) => cmp(a.name, b.name));
-  return { name: "all", children };
+  const cell = (eco, cat) => {
+    const c = cells.get(`${eco}\0${cat}`);
+    return { packages: c ? c.packages.size : 0, repos: c ? c.repos.size : 0, families: c ? [...c.families].sort() : [] };
+  };
+  return ECOSYSTEM_ORDER
+    .map((ecosystem) => ({ ecosystem, name: ECOSYSTEM_NAMES[ecosystem] ?? ecosystem, dapr: cell(ecosystem, "dapr"), diagrid: cell(ecosystem, "diagrid") }))
+    .filter((r) => r.dapr.packages > 0 || r.diagrid.packages > 0);
 }
 
 export function fingerprints(index, { ecosystems = null } = {}) {
