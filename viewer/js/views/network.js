@@ -40,10 +40,12 @@ function style(c) {
       style: {
         shape: "round-rectangle", "background-color": paint, "background-opacity": 0.08,
         "border-style": "dashed", "border-color": paint, "border-width": 1, padding: 12,
-        "text-valign": "top", "text-margin-y": -4, "font-size": 18, "font-weight": "bold",
+        "text-valign": "top", "text-margin-y": -4, "font-size": 11, "font-weight": "bold",
         "min-zoomed-font-size": 0,
       },
     },
+    // The language boxes of the grouped layout are the main structure there, so their labels are larger.
+    { selector: "node[?group][?boxed]", style: { "font-size": 18 } },
     {
       selector: "node[?ring]",
       style: {
@@ -105,7 +107,6 @@ export function networkView(body, state, opts) {
   };
   const offFind = onFind((text) => { findText = text; applyFind(); });
   applyFind();
-  applyFind();
   scheme?.addEventListener("change", restyle);
 
   const create = ({ cytoscape, cise }) => {
@@ -116,7 +117,7 @@ export function networkView(body, state, opts) {
     const parentOf = new Map();
     if (parents) for (const g of groups) for (const id of g.ids) parentOf.set(id, `group:${g.name}`);
     const els = [
-      ...(parents ? groups.map((g) => ({ group: "nodes", data: { id: `group:${g.name}`, label: g.name, paint: g.paint, group: true } })) : []),
+      ...(parents ? groups.map((g) => ({ group: "nodes", data: { id: `group:${g.name}`, label: g.name, paint: g.paint, group: true, boxed: layout === "grouped" } })) : []),
       ...nodes.map((n) => ({ group: "nodes", data: { id: n.id, label: n.label, kind: n.kind, paint: n.paint, parent: parentOf.get(n.id) } })),
       ...edges.map((e, i) => ({ group: "edges", data: { id: `e${i}`, source: e.source, target: e.target, indirect: Boolean(e.indirect) } })),
     ];
