@@ -1,6 +1,6 @@
 // URL hash state: pure functions, no DOM.
 const DEFAULTS = { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-  sub: null, family: null, indirect: false, log: false };
+  sub: null, family: null, indirect: false, log: false, find: "" };
 
 const enc = encodeURIComponent;
 const dec = (s) => {
@@ -17,7 +17,7 @@ export function parse(hash = "") {
     const key = i < 0 ? part : part.slice(0, i);
     const raw = i < 0 ? "" : part.slice(i + 1);
     switch (key) {
-      case "view": case "repo": case "pkg": case "q": case "sub": case "family":
+      case "view": case "repo": case "pkg": case "q": case "sub": case "family": case "find":
         out[key] = dec(raw);
         break;
       case "eco": case "cat": case "path":
@@ -40,6 +40,7 @@ export function format(s) {
   if (o.sub != null) parts.push(`sub=${enc(o.sub)}`);
   if (o.family != null) parts.push(`family=${enc(o.family)}`);
   if (o.q) parts.push(`q=${enc(o.q)}`);
+  if (o.find) parts.push(`find=${enc(o.find)}`);
   if (o.eco != null) parts.push(`eco=${o.eco.map(enc).join(",")}`);
   if (o.cat != null) parts.push(`cat=${o.cat.map(enc).join(",")}`);
   if (o.direct) parts.push("direct=1");

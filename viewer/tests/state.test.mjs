@@ -6,7 +6,7 @@ test("state round-trips", () => {
   const s = {
     view: "search", repo: "org/a", pkg: "pkg:maven/com.x:y", q: "Dapr & co=1,#", eco: ["npm", "pypi"],
     cat: ["dapr"], direct: true, path: ["pkg:pypi/diagrid", "pkg:pypi/dapr"],
-    sub: "table", family: "Dapr .NET", indirect: true, log: true,
+    sub: "table", family: "Dapr .NET", indirect: true, log: true, find: "ag&ents",
   };
   assert.deepEqual(parse(format(s)), s);
 });
@@ -14,7 +14,7 @@ test("state round-trips", () => {
 test("state round-trips defaults and empty arrays", () => {
   const d = parse("");
   assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-    sub: null, family: null, indirect: false, log: false });
+    sub: null, family: null, indirect: false, log: false, find: "" });
   assert.deepEqual(parse(format(d)), d);
   const e = { ...d, eco: [], cat: [] };
   assert.deepEqual(parse(format(e)), e);
@@ -46,4 +46,9 @@ test("state carries family", () => {
   assert.equal(format({ view: "dapr", family: "Dapr .NET" }), "#view=dapr&family=Dapr%20.NET");
   assert.equal(format({ view: "dapr", family: null }), "#view=dapr");
   assert.equal(parse("#view=dapr").family, null);
+});
+
+test("state round-trips find", () => {
+  assert.equal(parse(format({ view: "dapr", find: "agents" })).find, "agents");
+  assert.equal(format({ view: "dapr" }).includes("find="), false);
 });
