@@ -6,13 +6,15 @@ test("state round-trips", () => {
   const s = {
     view: "search", repo: "org/a", pkg: "pkg:maven/com.x:y", q: "Dapr & co=1,#", eco: ["npm", "pypi"],
     cat: ["dapr"], direct: true, path: ["pkg:pypi/diagrid", "pkg:pypi/dapr"],
+    sub: "groups", family: "Dapr .NET", indirect: true, log: true,
   };
   assert.deepEqual(parse(format(s)), s);
 });
 
 test("state round-trips defaults and empty arrays", () => {
   const d = parse("");
-  assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [] });
+  assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
+    sub: null, family: null, indirect: false, log: false });
   assert.deepEqual(parse(format(d)), d);
   const e = { ...d, eco: [], cat: [] };
   assert.deepEqual(parse(format(e)), e);
@@ -26,4 +28,15 @@ test("parse survives malformed percent-encoding", () => {
   assert.equal(parse("#q=100%").q, "100%");
   assert.equal(parse("#repo=%E0%A4").repo, "%E0%A4");
   assert.deepEqual(parse("#eco=%E0%A4,npm").eco, ["%E0%A4", "npm"]);
+});
+
+test("state carries sub, family, indirect and log", () => {
+  assert.deepEqual(parse("#view=dapr&sub=circle&family=Dapr%20.NET&indirect=1&log=1"),
+    { ...parse("#view=dapr"), sub: "circle", family: "Dapr .NET", indirect: true, log: true });
+  assert.equal(format({ view: "dapr", sub: "groups", indirect: true }), "#view=dapr&sub=groups&indirect=1");
+  assert.equal(format({ view: "dapr", log: true }), "#view=dapr&log=1");
+  assert.equal(parse("#view=dapr").indirect, false);
+  assert.equal(parse("#view=search&direct=1").indirect, false);
+  const s = { ...parse("#view=dapr"), sub: "a b", family: "Dapr .NET", indirect: true, log: true };
+  assert.deepEqual(parse(format(s)), s);
 });

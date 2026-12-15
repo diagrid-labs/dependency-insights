@@ -13,6 +13,10 @@ import { loadGraph, buildIndex, ecosystemsOf } from "./data.js";
 import { parse, format } from "./state.js";
 import { checkedEcosystems, ecoValue, toggle } from "./ui.js";
 import { h } from "./dom.js";
+import * as dapr from "./views/dapr.js";
+import * as diagrid from "./views/diagrid.js";
+import * as repos from "./views/repos.js";
+import * as reuse from "./views/reuse.js";
 import * as overview from "./views/overview.js";
 import * as search from "./views/search.js";
 import * as repo from "./views/repo.js";
@@ -22,6 +26,10 @@ import * as orbit from "./views/orbit.js";
 
 const VIEWS = {
   overview: { label: "Overview", module: overview },
+  dapr: { label: "Dapr", module: dapr },
+  diagrid: { label: "Diagrid", module: diagrid },
+  repos: { label: "Repos", module: repos },
+  reuse: { label: "Reuse", module: reuse },
   search: { label: "Search", module: search },
   repo: { label: "Repo", module: repo },
   package: { label: "Package", module: pkg },
@@ -40,7 +48,7 @@ let disposeView = null;
 function renderNav(state) {
   nav.replaceChildren(...Object.entries(VIEWS).map(([name, { label }]) =>
     h("a", {
-      href: format({ view: name, eco: state.eco, q: state.q, cat: state.cat, direct: state.direct }),
+      href: format({ view: name, eco: state.eco, q: state.q, cat: state.cat, direct: state.direct, indirect: state.indirect }),
       "aria-current": state.view === name ? "page" : null,
     }, label)));
 }

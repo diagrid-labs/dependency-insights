@@ -62,16 +62,16 @@ export function colours() {
   const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   return {
     category: {
-      diagrid: v("--cat-diagrid", "#4f6bb3"),
-      dapr: v("--cat-dapr", "#2f8a85"),
-      external: v("--cat-external", "#8a8f99"),
+      diagrid: v("--cat-diagrid", "#eb6834"),
+      dapr: v("--cat-dapr", "#2a78d6"),
+      external: v("--cat-external", "#767b85"),
     },
-    bg: v("--bg", "#ffffff"),
-    surface: v("--surface", "#f5f6f8"),
-    text: v("--text", "#1d2129"),
-    muted: v("--muted", "#5d6573"),
+    bg: v("--bg", "#fcfcfb"),
+    surface: v("--surface", "#fcfcfb"),
+    text: v("--text", "#0b0b0b"),
+    muted: v("--muted", "#52514e"),
     border: v("--border", "#d7dbe2"),
-    focus: v("--focus", "#2457a6"),
+    focus: v("--focus", "#1c5cab"),
   };
 }
 
