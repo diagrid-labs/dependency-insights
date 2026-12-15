@@ -322,3 +322,29 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
   .fp-bar { grid-column: 1 / -1; grid-row: 2; }
 }
 .top-lists li a { min-width: 0; overflow-wrap: anywhere; }
+
+/* Dapr tab */
+.subbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-bottom: 0.5rem; }
+.subnav { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.subnav a { padding: 0.25rem 0.6rem; border-radius: 6px; text-decoration: none; color: var(--text); border: 1px solid transparent; }
+.subnav a[aria-current="page"] { border-color: var(--border); background: var(--surface); font-weight: 600; }
+.chord { margin: 0; max-width: 760px; }
+.chord figcaption { font-size: 0.82em; margin-top: 0.4rem; }
+.chord-svg, .circle-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
+.chord-status { min-height: 1.4em; margin: 0.35rem 0 0; font-size: 0.9em; overflow-wrap: anywhere; }
+.chord-arc { stroke: var(--bg); stroke-width: 1px; }
+.chord-arc.clickable { cursor: pointer; }
+.chord-arc:hover, .chord-arc:focus-visible { stroke: var(--text); }
+.chord-ribbon { fill-opacity: 0.55; stroke: var(--bg); stroke-width: 0.5px; transition: fill-opacity 0.15s; }
+.chord-ribbon.dim { fill-opacity: 0.08; }
+.chord-label { font-size: 11px; fill: var(--text); }
+.chord-label .muted { fill: var(--muted); }
+.circle-svg { max-width: 900px; }
+.cl-line { fill: none; stroke-width: 1px; stroke-opacity: 0.3; }
+.circle-svg.is-hovering .cl-line { stroke-opacity: 0.04; }
+.circle-svg .cl-line.hot { stroke-opacity: 0.9; stroke-width: 1.5px; }
+.cl-leaf { cursor: pointer; }
+.cl-leaf:focus-visible circle { stroke: var(--text); stroke-width: 2px; }
+.circle-svg.is-hovering .cl-leaf { opacity: 0.3; }
+.circle-svg.is-hovering .cl-leaf.hot { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .chord-ribbon { transition: none; } }
