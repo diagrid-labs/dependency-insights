@@ -98,12 +98,13 @@ export function networkView(body, state, opts) {
       for (const id of ids) cy.getElementById(id).closedNeighborhood().removeClass("faded");
     });
   };
+  let hovered = false;
   let findText = state.find;
   let findSet = null;
   const applyFind = () => {
     findSet = drawnFindSet(index ? findMatches(index, findText, { ecosystems: state.eco }) : null, nodes);
     reportMatches(findSet ? findSet.size : null);
-    light(findSet);
+    if (!hovered) light(findSet);
   };
   const offFind = onFind((text) => { findText = text; applyFind(); });
   applyFind();
@@ -152,10 +153,11 @@ export function networkView(body, state, opts) {
     applyFind();
     cy.on("mouseover", "node[!group]", (evt) => {
       const node = evt.target;
+      hovered = true;
       light(new Set([node.id()]));
       status.textContent = byId.get(node.id())?.title ?? " ";
     });
-    cy.on("mouseout", "node[!group]", () => { light(findSet); status.textContent = " "; });
+    cy.on("mouseout", "node[!group]", () => { hovered = false; light(findSet); status.textContent = " "; });
     // Cytoscape's dbltap also fires for quick taps on two different nodes, so it is told apart here.
     cy.on("tap", "node[!group]", (evt) => {
       const id = evt.target.id();

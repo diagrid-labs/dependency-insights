@@ -4,7 +4,7 @@
 import { loadD3 } from "../d3.js";
 import { fingerprints } from "../insights.js";
 import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
-import { format } from "../state.js";
+import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { findMatches, litRepos, onFind, reportMatches } from "../find.js";
@@ -58,7 +58,7 @@ export function render(view, state, index, root) {
   const toggleLog = h("label", { class: "check" },
     h("input", {
       type: "checkbox", checked: state.log,
-      onchange: (e) => { location.hash = format({ ...state, log: e.target.checked }); },
+      onchange: (e) => { location.hash = format({ ...parse(location.hash), log: e.target.checked }); },
     }), "Log scale");
   const legend = h("div", { class: "legend" },
     legendEcos.map((e) => h("span", {}, h("span", { class: "swatch-fill", style: `background:${ecoColour(e)}`, "aria-hidden": "true" }), e)),

@@ -86,11 +86,11 @@ Colours follow the entity: each package family and ecosystem keeps the same colo
 
 Package labels in the Dapr and Diagrid views carry a short language tag from the package's ecosystem: `.NET`, `py`, `java`, `go`, `js` or `rust`, for example `dapr · py`. Hovering a label shows the name, the family and the package id. When a label is too long for its space, the name is cut and the tag stays.
 
+The current view, search and filters are kept in the URL, so any view can be bookmarked or shared. The ecosystem filter leaves out GitHub Actions by default; turn it on to include them.
+
 ### Find
 
-The top bar has a find box on Overview, Dapr, Diagrid, Repos, Reuse, Graph and Orbit. It is hidden on Search, Repo and Package. Type part of a repo name, package name, package id or family (at least 2 characters, case is ignored). Each match is lit up together with what it connects to, the same way a hover does it, and everything else fades. Hovering still works, and the find highlight comes back when the pointer leaves. Next to the box, a count shows "N matches in this view". The text is kept in the URL as `find`, so links and tab switches keep it.
-
-The current view, search and filters are kept in the URL, so any view can be bookmarked or shared. The ecosystem filter leaves out GitHub Actions by default; turn it on to include them.
+The top bar has a find box on Overview, Dapr, Diagrid, Repos, Reuse, Graph and Orbit. It is hidden on Search, Repo and Package. Type part of a repo name, package name, package id or family (at least 2 characters, case is ignored). Each match is lit up together with what it connects to, the same way a hover does it, and everything else fades. Hovering still works, and the find highlight comes back when the pointer leaves. Next to the box, a count shows "N matches in this view". It counts the matched items drawn in the view; on Repos and Overview it counts the lit rows or packages (the matches plus what they connect to), and on Reuse the lit bars. The text is kept in the URL as `find`, so links and tab switches keep it.
 
 ## Package families
 

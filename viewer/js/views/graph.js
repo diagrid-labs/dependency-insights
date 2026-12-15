@@ -2,7 +2,7 @@
 // Colour by category, shape by ecosystem. Click a node to add what it uses, shift-click a
 // package to add the repos that use it, double-click to open its repo or package view.
 // Labels are Cytoscape text, never HTML.
-import { format } from "../state.js";
+import { format, liveLink } from "../state.js";
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
 import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
@@ -70,7 +70,10 @@ export function render(view, state, index, root) {
   const reset = h("button", { type: "button" }, "Reset");
   root.append(
     h("div", { class: "graph-bar" }, count, reset,
-      h("a", { href: format({ view: "orbit", repo: state.repo, pkg: state.pkg, eco: state.eco }) }, "Same start in Orbit")),
+      h("a", {
+        href: format({ view: "orbit", repo: state.repo, pkg: state.pkg, eco: state.eco, find: state.find }),
+        onclick: liveLink((live) => ({ view: "orbit", repo: state.repo, pkg: state.pkg, eco: state.eco, find: live.find })),
+      }, "Same start in Orbit")),
     h("p", { class: "muted graph-help" },
       "Click a node to add what it uses. Shift-click a package to add the repos that use it. ",
       "Double-click a node to open its repo or package view."),
@@ -144,9 +147,11 @@ export function render(view, state, index, root) {
   const applyFind = () => {
     findSet = drawnFindSet(findMatches(index, findText, { ecosystems: state.eco }), focus.nodes());
     reportMatches(findSet ? findSet.size : null);
-    light(findSet);
+    if (!hovered) light(findSet);
   };
+  let hovered = false;
   const offFind = onFind((text) => { findText = text; applyFind(); });
+  applyFind();
 
   loadCytoscape().then(({ cytoscape }) => {
     if (disposed) return;
@@ -180,9 +185,10 @@ export function render(view, state, index, root) {
     cy.on("mouseover", "node", (evt) => {
       const node = nodeById(evt.target.id());
       if (node) status.textContent = describe(node, index);
+      hovered = true;
       light(new Set([evt.target.id()]));
     });
-    cy.on("mouseout", "node", () => { status.textContent = " "; light(findSet); });
+    cy.on("mouseout", "node", () => { hovered = false; status.textContent = " "; light(findSet); });
     reset.addEventListener("click", () => {
       for (const t of tapTimers.values()) clearTimeout(t);
       tapTimers.clear();

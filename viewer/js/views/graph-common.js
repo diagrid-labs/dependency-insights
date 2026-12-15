@@ -2,7 +2,7 @@
 // shared Focus, colours read from the stylesheet, node shapes and the legend.
 import { createFocus } from "../focus.js";
 import { resolvePackage, resolveRepo, ecosystemsOf } from "../data.js";
-import { format } from "../state.js";
+import { format, parse } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, checkedEcosystems } from "../ui.js";
 import { h } from "../dom.js";
 import { picker } from "./picker.js";
@@ -118,14 +118,14 @@ export function hashFor(node, state, view) {
 export function startPickers(view, state, index) {
   const out = h("div", { class: "picker-out", "aria-live": "polite" });
   const allowed = new Set(checkedEcosystems(state.eco, ecosystemsOf(index)));
-  const goPkg = (pkg) => { location.hash = format({ view, pkg, eco: state.eco }); };
+  const goPkg = (pkg) => { location.hash = format({ view, pkg, eco: state.eco, find: parse(location.hash).find }); };
   const repoPick = picker({
     label: "Start from a repo",
     placeholder: "org/repo",
     value: state.pkg ? "" : state.repo ?? "",
     options: [...index.repos.keys()].sort().map((id) => ({ value: id })),
     resolve: (text) => resolveRepo(index, text),
-    onPick: (repo) => { location.hash = format({ view, repo, eco: state.eco }); },
+    onPick: (repo) => { location.hash = format({ view, repo, eco: state.eco, find: parse(location.hash).find }); },
     onMiss: (text) => { out.replaceChildren(h("p", { class: "muted" }, `No repo matches "${text}".`)); },
   });
   const pkgPick = picker({

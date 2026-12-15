@@ -88,11 +88,12 @@ findInput.addEventListener("input", () => applyFind(findInput.value));
 
 function route(index, allEcos) {
   if (disposeView) { disposeView(); disposeView = null; }
+  // Text typed just before this navigation is written to the hash first, so it is not lost.
+  applyFind.flush();
   const state = parse(location.hash);
   const entry = VIEWS[state.view];
   renderNav(state);
   renderEcoFilter(state, allEcos);
-  applyFind.cancel();
   syncFind(state);
   content.replaceChildren();
   if (!entry) {

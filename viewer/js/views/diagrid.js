@@ -3,7 +3,7 @@
 // A link from a Diagrid package to a Dapr package follows the version-matched dependency, one hop.
 // "indirect" (URL key) also counts repos that only use a Diagrid package transitively.
 import { chainFlow, languageGroups } from "../insights.js";
-import { format } from "../state.js";
+import { format, parse, liveLink } from "../state.js";
 import { h } from "../dom.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
@@ -44,12 +44,13 @@ export function render(view, state, index, root) {
   const subNav = h("nav", { class: "subnav", "aria-label": "Diagrid views" },
     SUBS.map(([key, label]) => h("a", {
       href: format({ ...state, view: "diagrid", sub: key === "chain" ? null : key }),
+      onclick: liveLink((live) => ({ ...live, view: "diagrid", sub: key === "chain" ? null : key })),
       "aria-current": key === sub ? "page" : null,
     }, label)));
   const indirect = h("label", { class: "check" },
     h("input", {
       type: "checkbox", checked: state.indirect,
-      onchange: (e) => { location.hash = format({ ...state, indirect: e.target.checked }); },
+      onchange: (e) => { location.hash = format({ ...parse(location.hash), indirect: e.target.checked }); },
     }), "Include indirect uses");
   const body = h("div", {});
   root.append(h("h2", {}, "Diagrid"), h("div", { class: "subbar" }, subNav, indirect), body);

@@ -49,3 +49,14 @@ export function format(s) {
   if (o.path && o.path.length) parts.push(`path=${o.path.map(enc).join(",")}`);
   return `#${parts.join("&")}`;
 }
+
+// Click handler for a hash link whose target is built from the hash as it is when the click happens, not as it
+// was at render time: typing in the find box rewrites the hash without re-rendering. `change(live)` returns the
+// next state. Modified clicks fall through to the link's own href.
+export function liveLink(change) {
+  return (e) => {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    location.hash = format(change(parse(location.hash)));
+  };
+}

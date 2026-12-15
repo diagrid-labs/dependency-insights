@@ -18,7 +18,7 @@ function download({ filename, type, text }) {
 
 function how(index, repo, pkgId) {
   const d = useDetail(index, repo, pkgId);
-  const name = (id) => index.packages.get(id)?.name ?? id;
+  const name = (id) => { const p = index.packages.get(id); return p ? pkgLabel(p).text : id; };
   const parts = [];
   if (d.directVersions.length) parts.push(`direct ${formatVersions(d.directVersions)}`);
   if (d.indirectVersions.length) {

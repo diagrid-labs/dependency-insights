@@ -52,3 +52,18 @@ test("state round-trips find", () => {
   assert.equal(parse(format({ view: "dapr", find: "agents" })).find, "agents");
   assert.equal(format({ view: "dapr" }).includes("find="), false);
 });
+
+test("liveLink builds the next hash from the hash at click time", async () => {
+  const { liveLink } = await import("../js/state.js");
+  globalThis.location = { hash: format({ view: "dapr", find: "agents" }) };
+  const click = liveLink((live) => ({ ...live, sub: "network" }));
+  let prevented = false;
+  click({ defaultPrevented: false, button: 0, preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.deepEqual({ sub: parse(location.hash).sub, find: parse(location.hash).find }, { sub: "network", find: "agents" });
+  // A modified click is left to the browser.
+  const before = location.hash;
+  click({ defaultPrevented: false, button: 0, metaKey: true, preventDefault: () => { throw new Error("no"); } });
+  assert.equal(location.hash, before);
+  delete globalThis.location;
+});

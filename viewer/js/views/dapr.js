@@ -8,7 +8,7 @@ import { loadD3 } from "../d3.js";
 import { circleData, chainFlow } from "../insights.js";
 import { ecoAllowed } from "../data.js";
 import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette.js";
-import { format } from "../state.js";
+import { format, parse, liveLink } from "../state.js";
 import { countLabel } from "../ui.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
@@ -205,7 +205,7 @@ function familyFilter(state, index) {
   const families = familiesPresent(index, state.eco, state.family);
   if (!families.length) return null;
   return h("label", { class: "family-filter" }, "Family",
-    h("select", { onchange: (e) => { location.hash = hashFor(state, { family: e.target.value || null }); } },
+    h("select", { onchange: (e) => { location.hash = hashFor(parse(location.hash), { family: e.target.value || null }); } },
       h("option", { value: "", selected: state.family == null }, "All families"),
       families.map((f) => h("option", { value: f, selected: f === state.family }, f))));
 }
@@ -233,12 +233,13 @@ export function render(view, state, index, root) {
   const subNav = h("nav", { class: "subnav", "aria-label": "Dapr views" },
     SUBS.map(([key, label]) => h("a", {
       href: hashFor(state, { view: "dapr", sub: key === "chain" ? null : key }),
+      onclick: liveLink((live) => ({ ...live, view: "dapr", sub: key === "chain" ? null : key })),
       "aria-current": key === sub ? "page" : null,
     }, label)));
   const indirect = h("label", { class: "check" },
     h("input", {
       type: "checkbox", checked: state.indirect,
-      onchange: (e) => { location.hash = hashFor(state, { indirect: e.target.checked }); },
+      onchange: (e) => { location.hash = hashFor(parse(location.hash), { indirect: e.target.checked }); },
     }), "Include indirect uses");
   const body = h("div", {});
   root.append(h("h2", {}, "Dapr"),

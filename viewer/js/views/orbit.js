@@ -2,7 +2,7 @@
 // the centre and each level gets its own ring, nodes evenly spaced on it, coloured by
 // category with the same shapes and colours as the Graph view. Click a node to re-centre
 // on it; click a "+N more" node to show the rest. Text is drawn on the canvas.
-import { format } from "../state.js";
+import { format, liveLink } from "../state.js";
 import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { h } from "../dom.js";
 import { colours, fillOf, hashFor, legend, nodePkgLabel, points, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
@@ -78,7 +78,10 @@ export function render(view, state, index, root) {
   const box = h("div", { class: "graph-canvas orbit-canvas", role: "img", "aria-label": `Orbit of ${start.pkg ?? start.repo}` });
   root.append(
     h("div", { class: "graph-bar" }, count,
-      h("a", { href: format({ view: "graph", repo: state.repo, pkg: state.pkg, eco: state.eco }) }, "Same start in Graph")),
+      h("a", {
+        href: format({ view: "graph", repo: state.repo, pkg: state.pkg, eco: state.eco, find: state.find }),
+        onclick: liveLink((live) => ({ view: "graph", repo: state.repo, pkg: state.pkg, eco: state.eco, find: live.find })),
+      }, "Same start in Graph")),
     h("p", { class: "muted graph-help" }, "Clicking a node re-centres the orbit on it. Click a +N more node to show the rest. One ring per level."),
     legend(index, c), box, status);
 
@@ -87,6 +90,9 @@ export function render(view, state, index, root) {
   let findText = state.find;
   let refind = null; // set once the sketch exists
   const offFind = onFind((text) => { findText = text; if (refind) refind(); });
+  // Show the count now; the sketch takes over once the library has loaded.
+  const early = drawnFindSet(findMatches(index, findText, { ecosystems: state.eco }), focus.nodes());
+  reportMatches(early ? early.size : null);
 
   const sketch = (p) => {
     let nodes = [];
