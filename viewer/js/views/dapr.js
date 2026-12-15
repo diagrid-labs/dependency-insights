@@ -290,12 +290,23 @@ function drawCircle(d3, figure, data, state, status) {
     .on("keydown", (event, d) => { if (event.key === "Enter") open(d); });
 }
 
+// Family colour key under the circle: the line and package colours encode family, and
+// leaf labels are hidden when the circle is dense, so the key shows at every width.
+function circleLegend(data) {
+  const present = new Set(data.packages.map((p) => p.family ?? "Other"));
+  const known = DAPR_FAMILIES.filter((f) => present.has(f));
+  const rest = [...present].filter((f) => !DAPR_FAMILIES.includes(f)).sort();
+  return h("div", { class: "legend", "aria-label": "Package family colours" },
+    [...known, ...rest].map((f) => h("span", {},
+      h("span", { class: "swatch-fill", style: `background:${familyColour(f)}`, "aria-hidden": "true" }), f)));
+}
+
 function circleView(state, index, body, opts) {
   const data = circleData(index, opts);
   const box = diagramBox("Hover a repo or package to highlight its lines. Select one to open it.");
   body.append(h("p", { class: "muted" },
     "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses."),
-  box.figure, box.status);
+  box.figure, box.status, circleLegend(data));
   return withD3(box.figure, "circle", (d3) => drawCircle(d3, box.figure, data, state, box.status));
 }
 
