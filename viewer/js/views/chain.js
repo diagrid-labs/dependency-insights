@@ -2,7 +2,7 @@
 // the packages those build on. Columns follow the node kinds present in the flow, in KIND_ORDER.
 import { loadD3 } from "../d3.js";
 import { loadSankey } from "../sankey.js";
-import { format } from "../state.js";
+import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
@@ -10,19 +10,19 @@ import { chainFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 
 const KIND_COLOUR = {
-  repo: "var(--muted)", diagrid: "var(--cat-diagrid)", dapr: "var(--cat-dapr)",
+  org: "var(--muted)", repo: "var(--muted)", diagrid: "var(--cat-diagrid)", dapr: "var(--cat-dapr)",
   via: "var(--cat-dapr-via)", external: "var(--cat-external)", more: "var(--other)",
 };
 const KIND_NOUN = {
-  repo: "repo", diagrid: "Diagrid package", dapr: "Dapr package", via: "Dapr package it depends on",
+  org: "org", repo: "repo", diagrid: "Diagrid package", dapr: "Dapr package", via: "Dapr package it depends on",
   external: "external package", more: "other external packages",
 };
 const LEGEND_TEXT = {
-  repo: "Repos", diagrid: "Diagrid packages", dapr: "Dapr packages", via: "Dapr dependencies",
+  org: "Orgs", repo: "Repos", diagrid: "Diagrid packages", dapr: "Dapr packages", via: "Dapr dependencies",
   external: "Builds on", more: "Other external packages",
 };
 // "more" folds into the external column.
-const KIND_ORDER = ["repo", "diagrid", "dapr", "via", "external"];
+const KIND_ORDER = ["org", "repo", "diagrid", "dapr", "via", "external"];
 const columnKind = (kind) => (kind === "more" ? "external" : kind);
 const NODE_WIDTH = 12;
 const NODE_GAP = 8;
@@ -40,7 +40,7 @@ function pathLinks(node, direction, found = new Set()) {
 }
 
 // Returns apply(): re-lights the chain from getFind() unless the pointer is on a node.
-function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind) {
+function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open, words) {
   const [d3, { sankey, sankeyLinkHorizontal }] = libs;
   d3.select(figure).selectAll("svg").remove();
   const present = new Set(flow.nodes.map((n) => columnKind(n.kind)));
@@ -82,13 +82,15 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind) {
     .attr("class", "sk-link").attr("d", sankeyLinkHorizontal())
     .attr("stroke-width", (l) => Math.max(1, l.width)).style("stroke", (l) => colourOf(l.source));
   links.append("title").text((l) => `${fullOf(l.source)} → ${fullOf(l.target)}: ${countLabel(l.value)}`);
-  const openable = (n) => n.kind !== "more";
+  const nounOf = (n) => words.noun?.[n.kind] ?? KIND_NOUN[n.kind];
+  // `open(n)` of a caller returns the state change a node opens, or null when it is not clickable.
+  const openable = (n) => (open ? open(n) != null : n.kind !== "more");
   const nodes = svg.append("g").selectAll("g").data(graph.nodes).join("g").attr("class", "sk-node")
     .attr("tabindex", 0).attr("role", (n) => (openable(n) ? "link" : "img"))
-    .attr("aria-label", (n) => `${KIND_NOUN[n.kind]} ${fullOf(n)}`);
+    .attr("aria-label", (n) => `${nounOf(n)} ${fullOf(n)}`);
   nodes.append("rect").attr("x", (n) => n.x0).attr("y", (n) => n.y0).attr("width", (n) => n.x1 - n.x0)
     .attr("height", (n) => Math.max(1, n.y1 - n.y0)).style("fill", colourOf);
-  nodes.append("title").text((n) => `${fullOf(n)} (${KIND_NOUN[n.kind]})`);
+  nodes.append("title").text((n) => `${fullOf(n)} (${nounOf(n)})`);
   nodes.append("text").attr("class", "chord-label").attr("dy", "0.35em")
     .attr("x", (n) => (labelLeft(n) ? n.x0 - 6 : n.x1 + 6))
     .attr("y", (n) => (n.y0 + n.y1) / 2)
@@ -112,53 +114,63 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind) {
   const enter = (event, n) => {
     hovered = true;
     const count = light(new Set([n.id]));
-    status.textContent = `${fullOf(n)}: ${KIND_NOUN[n.kind]}, ${count} ${count === 1 ? "link" : "links"}`;
+    status.textContent = `${fullOf(n)}: ${nounOf(n)}, ${count} ${count === 1 ? "link" : "links"}`;
   };
   const leave = () => {
     hovered = false;
     light(getFind());
     status.textContent = "";
   };
-  const open = (n) => {
+  const go = (n) => {
     if (!openable(n)) return;
+    if (open) {
+      // From the live hash, so that a find typed since the render is kept.
+      location.hash = format({ eco: state.eco, ...open(n), find: parse(location.hash).find });
+      return;
+    }
     location.hash = n.kind === "repo"
       ? format({ view: "repo", repo: n.id, eco: state.eco })
       : format({ view: "package", pkg: n.kind === "via" ? n.id.slice(4) : n.id, eco: state.eco });
   };
-  nodes.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, n) => open(n))
-    .on("keydown", (event, n) => { if (event.key === "Enter") open(n); });
+  nodes.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, n) => go(n))
+    .on("keydown", (event, n) => { if (event.key === "Enter") go(n); });
   const apply = () => { if (!hovered) light(getFind()); };
   apply();
   return apply;
 }
 
 // One swatch per node kind drawn.
-function legend(flow) {
+function legend(flow, words) {
   const kinds = new Set(flow.nodes.map((n) => n.kind));
   const item = (kind) => h("span", {},
-    h("span", { class: "swatch-fill", style: `background:${KIND_COLOUR[kind]}`, "aria-hidden": "true" }), LEGEND_TEXT[kind]);
+    h("span", { class: "swatch-fill", style: `background:${KIND_COLOUR[kind]}`, "aria-hidden": "true" }), words.legend?.[kind] ?? LEGEND_TEXT[kind]);
   return h("div", { class: "legend", role: "group", "aria-label": "Column colours" },
     [...KIND_ORDER, "more"].filter((k) => kinds.has(k)).map(item));
 }
 
-// Appends the chain (intro, figure, status line, legend) to body and returns a dispose function.
-export function chainView(body, flow, state, index, { intro, ariaLabel, what }) {
+// Appends the chain (intro, figure, status line, legend) to body and returns a dispose function. Options:
+//   open(node)    the state change a node opens, or null for a node that is not clickable (default: the
+//                 repo or package page of the node)
+//   findIds       (matches, nodes) -> Set of node ids a find lights (default chainFindSet)
+//   onCount(n)    gets the number of nodes in the find set, or null without a find (default reportMatches)
+//   words         { noun, legend }: per-kind text that replaces the package wording
+export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, words = {} }) {
   const figure = h("figure", { class: "chord sankey" },
     h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Select one to open it."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
-  body.append(h("p", { class: "muted" }, intro), figure, status, legend(flow));
+  body.append(h("p", { class: "muted" }, intro), figure, status, legend(flow, words));
   // The find set comes from the flow, so the count is right before the chart has loaded.
   let findSet = null;
   let apply = null;
   const setFind = (text) => {
-    findSet = chainFindSet(findMatches(index, text, { ecosystems: state.eco }), flow.nodes);
-    reportMatches(findSet ? new Set([...findSet].map((id) => (id.startsWith("via:") ? id.slice(4) : id))).size : null);
+    findSet = findIds(findMatches(index, text, { ecosystems: state.eco }), flow.nodes);
+    onCount(findSet ? new Set([...findSet].map((id) => (id.startsWith("via:") ? id.slice(4) : id))).size : null);
     apply?.();
   };
   setFind(state.find);
   const offFind = onFind(setFind);
   const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
-    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, () => findSet);
+    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, () => findSet, open, words);
   });
   return () => { offFind(); stop(); };
 }

@@ -343,7 +343,7 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .net-canvas { width: 100%; height: clamp(360px, 70vh, 800px); border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }
 
 /* Overview: Dapr and Diagrid packages per language */
-.butterfly { margin: 1.25rem 0; }
+.butterfly, .family-flow { margin: 1.25rem 0; }
 .bf-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.3rem 0.75rem; align-items: center; max-width: 60rem; }
 .bf-head { font-weight: 600; font-size: 0.9rem; color: var(--muted); }
 .bf-head.bf-dapr { text-align: right; }

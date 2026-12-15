@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litRepos, chainFindSet, litBuckets, versionsLit, dotKey } from "../js/find.js";
+import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, litBuckets, versionsLit, dotKey } from "../js/find.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -92,4 +92,26 @@ test("versionsLit lights a matched package's row and a matched repo's dots", () 
   assert.equal(byRepo.count, 1);
   assert.equal(versionsLit(rows, { repos: new Set(["zz"]), packages: new Set() }).rows.size, 0);
   assert.equal(versionsLit(rows, null), null);
+});
+
+test("litPackagesDirect lights only what a matched repo uses directly", () => {
+  const m = findMatches(ix, "o1/a");
+  assert.equal(litPackages(ix, m).has("pkg:pypi/dapr"), true);
+  const direct = litPackagesDirect(ix, m);
+  assert.equal(direct.has("pkg:pypi/dapr"), false);
+  assert.equal(direct.has("pkg:pypi/diagrid"), true);
+  assert.equal(litPackagesDirect(ix, null), null);
+});
+test("familyFindSet lights families by matched package or direct repo use, and orgs by matched repo", () => {
+  const nodes = [
+    { id: "org:o1", kind: "org", org: "o1" }, { id: "org:o2", kind: "org", org: "o2" },
+    { id: "family:Diagrid Python", kind: "diagrid", family: "Diagrid Python" },
+    { id: "family:Dapr Python", kind: "dapr", family: "Dapr Python" },
+    { id: "family:Dapr .NET", kind: "dapr", family: "Dapr .NET" },
+  ];
+  const set = (text, eco) => [...familyFindSet(ix, findMatches(ix, text, { ecosystems: eco }), nodes, { ecosystems: eco })].sort();
+  assert.deepEqual(set("o1/a"), ["family:Diagrid Python", "org:o1"]);
+  assert.deepEqual(set("dapr .net"), ["family:Dapr .NET"]);
+  assert.deepEqual(set("o2/"), ["family:Dapr .NET", "org:o2"]);
+  assert.equal(familyFindSet(ix, null, nodes), null);
 });

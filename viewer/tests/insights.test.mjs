@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { languageCounts, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
+import { languageCounts, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread, familyFlow } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -196,4 +196,32 @@ test("languageGroups: one box per ecosystem in order, packages only, repos left 
   assert.deepEqual(grouped.sort(), flow.nodes.filter((n) => n.kind !== "repo").map((n) => n.id).sort());
   for (const g of groups) for (const id of g.ids) assert.equal(ix.packages.get(id).ecosystem, g.ecosystem);
   assert.ok(groups.every((g) => g.name && g.ids.length));
+});
+
+// ---- familyFlow ----
+
+test("familyFlow links orgs to families and Diagrid to Dapr families, in repos", () => {
+  const f = familyFlow(ix);
+  assert.deepEqual(f.nodes.map((n) => [n.kind, n.id]), [
+    ["org", "org:o1"], ["org", "org:o2"],
+    ["diagrid", "family:Diagrid Python"],
+    ["dapr", "family:Dapr .NET"], ["dapr", "family:Dapr Agents"], ["dapr", "family:Dapr Python"]]);
+  const v = (s, t) => f.links.find((l) => l.source === s && l.target === t)?.value;
+  assert.equal(v("org:o1", "family:Diagrid Python"), 1);
+  assert.equal(v("org:o1", "family:Dapr .NET"), 1);
+  assert.equal(v("org:o2", "family:Dapr .NET"), 1);
+  assert.equal(v("family:Diagrid Python", "family:Dapr Python"), 1);
+});
+test("familyFlow reaches Dapr families through Diagrid packages", () => {
+  const f = familyFlow(ix);
+  assert.equal(f.links.find((l) => l.source === "family:Diagrid Python" && l.target === "family:Dapr Agents")?.value, 1);
+});
+test("familyFlow empty under an npm-only filter", () => {
+  assert.deepEqual(familyFlow(ix, { ecosystems: ["npm"] }), { nodes: [], links: [] });
+});
+test("familyFlow nodes carry direct package and repo counts", () => {
+  const n = (id) => familyFlow(ix).nodes.find((x) => x.id === id);
+  assert.deepEqual([n("family:Dapr .NET").packages, n("family:Dapr .NET").repos], [1, 2]);
+  assert.deepEqual([n("org:o1").packages, n("org:o1").repos], [undefined, 3]);
+  assert.equal(n("family:Diagrid Python").ecosystem, "pypi");
 });

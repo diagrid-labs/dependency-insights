@@ -5,7 +5,7 @@ import { languageCounts } from "../insights.js";
 import { format, liveLink } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
-import { findMatches, litPackages, onFind, reportMatches } from "../find.js";
+import { findMatches, litPackagesDirect, onFind } from "../find.js";
 
 const packages = (n) => countLabel(n, "package", "packages");
 
@@ -42,9 +42,9 @@ function litCells(index, lit) {
   return out;
 }
 
-// body gets the legend and the grid. Returns a dispose function; its `countFind(matches)` is the
-// number of bars a find lights, for a caller that sums several charts.
-export function butterflyView(body, state, index) {
+// body gets the legend and the grid. Returns a dispose function. `onCount(n)` gets the number of bars a
+// find lights (null without a find), so that the caller can sum several charts.
+export function butterflyView(body, state, index, { onCount = () => {} } = {}) {
   const rows = languageCounts(index, { ecosystems: state.eco });
   const section = h("section", { class: "butterfly" },
     h("h3", {}, "Dapr and Diagrid packages per language"),
@@ -52,10 +52,7 @@ export function butterflyView(body, state, index) {
   body.append(section);
   if (!rows.length) {
     section.append(h("p", { class: "muted" }, "No Dapr or Diagrid packages in the selected ecosystems."));
-    const none = () => 0;
-    const dispose = () => {};
-    dispose.countFind = none;
-    return dispose;
+    return () => {};
   }
   const max = Math.max(...rows.flatMap((r) => [r.dapr.packages, r.diagrid.packages]));
   const bars = [];
@@ -73,23 +70,20 @@ export function butterflyView(body, state, index) {
 
   // Lit bars for a find: bars whose cell holds a lit package. Null matches count none.
   const litBars = (matches) => {
-    const lit = litPackages(index, matches);
+    const lit = litPackagesDirect(index, matches);
     if (!lit) return null;
     const cells = litCells(index, lit);
     return new Set(bars.filter((b) => cells.has(b.key)));
   };
-  const countFind = (matches) => (litBars(matches) ?? new Set()).size;
   const applyFind = (text) => {
     const on = litBars(findMatches(index, text, { ecosystems: state.eco }));
     for (const b of bars) {
       b.el.classList.toggle("lit", on != null && on.has(b));
       b.el.classList.toggle("dim", on != null && !on.has(b));
     }
-    reportMatches(on ? on.size : null);
+    onCount(on ? on.size : null);
   };
   applyFind(state.find);
   const off = onFind(applyFind);
-  const dispose = () => off();
-  dispose.countFind = countFind;
-  return dispose;
+  return () => off();
 }
