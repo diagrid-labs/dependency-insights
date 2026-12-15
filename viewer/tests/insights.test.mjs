@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
+import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -74,7 +74,7 @@ test("an npm-only filter leaves npm usage and no Dapr data", () => {
     [["1", 0, []], ["2", 1, ["pkg:npm/left-pad"]], ["3–4", 0, []], ["5–9", 0, []], ["10–19", 0, []], ["20+", 0, []]]);
   assert.deepEqual(sharedCore(ix, { ...NPM, minRepos: 2 }), {
     ours: [],
-    external: [{ id: "pkg:npm/left-pad", name: "left-pad", category: "external", ecosystem: "npm", repoCount: 2 }],
+    external: [{ id: "pkg:npm/left-pad", name: "left-pad", family: null, category: "external", ecosystem: "npm", repoCount: 2 }],
     externalTotal: 1,
   });
   assert.deepEqual(circleData(ix, NPM), { repos: [], packages: [], lines: [] });
@@ -177,4 +177,26 @@ test("versionSpread puts unpinned uses in their own column", () => {
 });
 test("versionSpread empty under an npm-only filter", () => {
   assert.deepEqual(versionSpread(ix, { category: "dapr", ecosystems: ["npm"] }), []);
+});
+
+test("landscapeTree and reuse rows carry the family, so titles read name, family, id", () => {
+  const leaves = landscapeTree(ix).children.flatMap((e) => e.children.flatMap((c) => c.children));
+  const withFamily = leaves.filter((l) => ix.packages.get(l.id).family != null);
+  assert.ok(withFamily.length > 0);
+  for (const l of leaves) assert.equal(l.family, ix.packages.get(l.id).family ?? null);
+  const core = sharedCore(ix, { ecosystems: null, externalLimit: Infinity });
+  for (const r of [...core.ours, ...core.external]) assert.equal(r.family, ix.packages.get(r.id).family ?? null);
+});
+
+test("languageGroups: one box per ecosystem in order, packages only, repos left out", () => {
+  const flow = chainFlow(ix, { category: "diagrid" });
+  const groups = languageGroups(flow.nodes, ix);
+  assert.ok(groups.length > 0);
+  const order = ["nuget", "pypi", "npm", "maven", "golang", "cargo"];
+  const seen = groups.map((g) => g.ecosystem);
+  assert.deepEqual(seen, order.filter((e) => seen.includes(e)));
+  const grouped = groups.flatMap((g) => g.ids);
+  assert.deepEqual(grouped.sort(), flow.nodes.filter((n) => n.kind !== "repo").map((n) => n.id).sort());
+  for (const g of groups) for (const id of g.ids) assert.equal(ix.packages.get(id).ecosystem, g.ecosystem);
+  assert.ok(groups.every((g) => g.name && g.ids.length));
 });

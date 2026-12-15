@@ -11,7 +11,8 @@
 // refresh its own DOM in place, since replaceState does not fire hashchange.
 import { loadGraph, buildIndex, ecosystemsOf } from "./data.js";
 import { parse, format } from "./state.js";
-import { checkedEcosystems, ecoValue, toggle } from "./ui.js";
+import { checkedEcosystems, ecoValue, toggle, debounce } from "./ui.js";
+import { notifyFind, reportMatches, FIND_PAUSE_MS } from "./find.js";
 import { h } from "./dom.js";
 import * as dapr from "./views/dapr.js";
 import * as diagrid from "./views/diagrid.js";
@@ -39,6 +40,8 @@ const VIEWS = {
 
 const nav = document.getElementById("nav");
 const ecoFilter = document.getElementById("eco-filter");
+const findBox = document.getElementById("find");
+const findInput = document.getElementById("find-input");
 const content = document.getElementById("content");
 const footer = document.getElementById("footer");
 
@@ -48,7 +51,7 @@ let disposeView = null;
 function renderNav(state) {
   nav.replaceChildren(...Object.entries(VIEWS).map(([name, { label }]) =>
     h("a", {
-      href: format({ view: name, eco: state.eco, q: state.q, cat: state.cat, direct: state.direct, indirect: state.indirect }),
+      href: format({ view: name, eco: state.eco, q: state.q, cat: state.cat, direct: state.direct, indirect: state.indirect, find: state.find }),
       "aria-current": state.view === name ? "page" : null,
     }, label)));
 }
@@ -66,12 +69,32 @@ function renderEcoFilter(state, all) {
   ecoFilter.replaceChildren(legend, ...boxes);
 }
 
+const FIND_VIEWS = ["overview", "dapr", "diagrid", "repos", "reuse", "graph", "orbit"];
+
+function syncFind(state) {
+  findBox.hidden = !FIND_VIEWS.includes(state.view);
+  if (findInput.value !== state.find) findInput.value = state.find;
+  reportMatches(null);
+}
+
+// Typing rewrites the hash in place (no hashchange, no re-render) and tells the view.
+const applyFind = debounce((text) => {
+  const next = { ...parse(location.hash), find: text };
+  history.replaceState(null, "", format(next));
+  renderNav(next);
+  notifyFind(text);
+}, FIND_PAUSE_MS);
+findInput.addEventListener("input", () => applyFind(findInput.value));
+
 function route(index, allEcos) {
   if (disposeView) { disposeView(); disposeView = null; }
+  // Text typed just before this navigation is written to the hash first, so it is not lost.
+  applyFind.flush();
   const state = parse(location.hash);
   const entry = VIEWS[state.view];
   renderNav(state);
   renderEcoFilter(state, allEcos);
+  syncFind(state);
   content.replaceChildren();
   if (!entry) {
     content.append(h("p", {}, "Unknown view. ", h("a", { href: format({ view: "overview" }) }, "Go to the overview.")));

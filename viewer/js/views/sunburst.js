@@ -6,6 +6,7 @@ import { loadD3 } from "../d3.js";
 import { sunburstTree } from "../data.js";
 import { CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { fitLabels, pkgLabel } from "../labels.js";
 
 const SIZE = 360;
 const RADIUS = SIZE / 2;
@@ -70,8 +71,9 @@ export function drawSunburst(container, index, repoId, { ecosystems = null, pack
       : Math.floor(((d.x1 - d.x0) * midR(d) - 6) / CHAR));
     const labelVisible = (d) => visible(d) && (d.depth === 3 ? (d.x1 - d.x0) * midR(d) > 10 : maxChars(d) >= 3);
     const labelText = (d) => {
-      const t = label(d);
       const n = Math.max(3, maxChars(d));
+      if (d.depth === 3) return fitLabels([pkgLabel(d.data)], n)[0];
+      const t = label(d);
       return t.length > n ? `${t.slice(0, n - 1)}…` : t;
     };
     const labelTransform = (d) => {
@@ -88,7 +90,7 @@ export function drawSunburst(container, index, repoId, { ecosystems = null, pack
       .attr("pointer-events", (d) => (visible(d.current) ? "auto" : "none"))
       .attr("d", (d) => arc(d.current));
     path.append("title").text((d) => (d.depth === 3
-      ? `${d.data.id} ${d.data.version == null ? "?" : d.data.version}`
+      ? `${pkgLabel(d.data).title} ${d.data.version == null ? "?" : d.data.version}`
       : `${label(d)}: ${countLabel(d.value, "package", "packages")}`));
 
     const labels = svg.append("g").attr("class", "sb-labels").attr("pointer-events", "none").attr("text-anchor", "middle")

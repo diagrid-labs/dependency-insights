@@ -3,10 +3,11 @@ import { loadD3 } from "../d3.js";
 import { totals, topPackages } from "../data.js";
 import { landscapeTree } from "../insights.js";
 import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
-import { ellipsize } from "../labels.js";
+import { ellipsize, fitLabels, pkgLabel } from "../labels.js";
 import { format } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { findMatches, litPackages, onFind, reportMatches } from "../find.js";
 
 function card(title, entries) {
   return h("section", { class: "card" }, h("h3", {}, title),
@@ -17,12 +18,17 @@ function catLabel(cat) {
   return [h("span", { class: `cat cat-${cat}`, "aria-hidden": "true" }), CATEGORY_LABELS[cat] ?? cat];
 }
 
+function pkgLink(index, state, r) {
+  const label = pkgLabel(index.packages.get(r.package));
+  return h("a", { href: format({ view: "package", pkg: r.package, eco: state.eco }), title: label.title }, label.text);
+}
+
 function topList(state, index, category) {
   const rows = topPackages(index, category, 10, { ecosystems: state.eco });
   return h("section", {}, h("h3", {}, catLabel(category), " packages used by the most repos"),
     rows.length
       ? h("ol", {}, rows.map((r) => h("li", {},
-        h("a", { href: format({ view: "package", pkg: r.package, eco: state.eco }), title: r.package }, r.name),
+        pkgLink(index, state, r),
         h("span", { class: "n" }, countLabel(r.repoCount)))))
       : h("p", { class: "muted" }, "None in the selected ecosystems."));
 }
@@ -37,7 +43,8 @@ function leafCount(node) {
 }
 
 // Packed circles: ecosystem > category > package. Zoom changes one transform on one <g>.
-function drawLandscape(d3, figure, state, tree) {
+// Returns { stop, apply }: apply() dims the package circles and labels that are not in getLit().
+function drawLandscape(d3, figure, state, tree, getLit) {
   const size = Math.max(280, Math.min(800, figure.clientWidth || 720));
   const root = d3.hierarchy(tree).sum((d) => d.value || 0).sort((a, b) => b.value - a.value);
   d3.pack().size([size, size]).padding(3)(root);
@@ -65,7 +72,7 @@ function drawLandscape(d3, figure, state, tree) {
       else zoomTo(focus === d ? d.parent : d);
     });
   circles.append("title").text((d) => {
-    if (leaf(d)) return `${d.data.name} (${d.data.ecosystem}), ${countLabel(d.value)}`;
+    if (leaf(d)) return `${pkgLabel(d.data).title}, ${countLabel(d.value)}`;
     const n = leafCount(d);
     return eco(d)
       ? `${d.data.name}: ${countLabel(n, "package", "packages")}`
@@ -90,7 +97,7 @@ function drawLandscape(d3, figure, state, tree) {
       .style("display", (d) => (d.r * k >= LABEL_MIN_RADIUS && (!cat(d) || inFocus(d)) ? null : "none"))
       .text((d) => {
         const max = Math.floor((2 * d.r * k * 0.9) / (FONT_PX * 0.58));
-        return ellipsize(labelText(d), max);
+        return leaf(d) ? fitLabels([pkgLabel(d.data)], max)[0] : ellipsize(labelText(d), max);
       });
   }
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -103,7 +110,15 @@ function drawLandscape(d3, figure, state, tree) {
     paintLabels(k);
   }
   zoomTo(root, false);
-  return () => { g.interrupt(); };
+  const apply = () => {
+    const lit = getLit();
+    const on = lit != null && lit.size > 0;
+    const dim = (d) => on && leaf(d) && !lit.has(d.data.id);
+    circles.classed("ls-dim", dim);
+    labels.classed("ls-dim", dim);
+  };
+  apply();
+  return { stop: () => { g.interrupt(); }, apply };
 }
 
 function landscapeSection(state, index) {
@@ -124,12 +139,27 @@ function landscapeSection(state, index) {
     "Select an ecosystem or category to zoom in, the background to zoom out, and a package to open it."));
   let disposed = false;
   let stop = () => {};
+  let apply = () => {};
+  // The drawn packages are the leaves of the tree, so the count is right before D3 has loaded.
+  const drawn = new Set(tree.children.flatMap((e) => e.children.flatMap((c) => c.children.map((p) => p.id))));
+  let lit = null;
+  const setFind = (text) => {
+    const l = litPackages(index, findMatches(index, text, { ecosystems: state.eco }));
+    lit = l ? new Set([...l].filter((id) => drawn.has(id))) : null;
+    reportMatches(lit ? lit.size : null);
+    apply();
+  };
+  setFind(state.find);
+  const offFind = onFind(setFind);
   loadD3().then((d3) => {
-    if (!disposed) stop = drawLandscape(d3, figure, state, tree);
+    if (disposed) return;
+    const api = drawLandscape(d3, figure, state, tree, () => lit);
+    stop = api.stop;
+    apply = api.apply;
   }).catch((err) => {
     if (!disposed) figure.prepend(h("p", { class: "notice" }, `Could not load D3 for the landscape: ${err.message}`));
   });
-  return { section, dispose: () => { disposed = true; stop(); } };
+  return { section, dispose: () => { disposed = true; offFind(); stop(); } };
 }
 
 export function render(view, state, index, root) {

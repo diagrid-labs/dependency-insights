@@ -5,6 +5,8 @@ import { reuseBuckets, sharedCore } from "../insights.js";
 import { format } from "../state.js";
 import { CATEGORY_LABELS, countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { pkgLabel } from "../labels.js";
+import { findMatches, litBuckets, litPackages, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 
 const BUCKET_LIST_LIMIT = 200;
@@ -12,9 +14,9 @@ const HEIGHT = 220;
 const M = { top: 22, right: 8, bottom: 26, left: 8 };
 
 function packageList(rows, state) {
-  return h("ul", { class: "pkg-list" }, rows.map((r) => h("li", {},
+  return h("ul", { class: "pkg-list" }, rows.map((r) => h("li", { dataset: { id: r.id } },
     h("span", { class: `cat cat-${r.category}`, title: CATEGORY_LABELS[r.category], "aria-hidden": "true" }),
-    h("a", { href: format({ view: "package", pkg: r.id, eco: state.eco }), title: r.id }, r.name),
+    h("a", { href: format({ view: "package", pkg: r.id, eco: state.eco }), title: pkgLabel(r).title }, pkgLabel(r).text),
     h("span", { class: "muted eco" }, r.ecosystem),
     h("span", { class: "n" }, countLabel(r.repoCount)))));
 }
@@ -23,7 +25,7 @@ function bucketRows(index, bucket) {
   return bucket.packages.map((id) => {
     const p = index.packages.get(id);
     return {
-      id, name: p.name, category: p.category, ecosystem: p.ecosystem,
+      id, name: p.name, family: p.family ?? null, category: p.category, ecosystem: p.ecosystem,
       repoCount: new Set((index.usesByPkg.get(id) || []).map((u) => u.repo)).size,
     };
   });
@@ -81,7 +83,24 @@ export function render(view, state, index, root) {
       b.count > shown.length
         ? h("p", { class: "muted" }, `Showing the first ${shown.length} of ${b.count} packages.`)
         : null);
+    applyFind();
   }
+  // Find: bars whose bucket holds a matched package, or a package of a matched repo, stay lit, and so do the
+  // matching rows of the open list. The bars are restyled in place, so no redraw is needed.
+  let lit = null;
+  const applyFind = () => {
+    const litLabels = litBuckets(buckets, lit);
+    const on = litLabels != null && litLabels.size > 0;
+    chartBox.querySelectorAll(".reuse-bar").forEach((el, i) => el.classList.toggle("dim", on && !litLabels.has(buckets[i].label)));
+    const rowsLit = on && lit.size > 0;
+    bucketBox.querySelectorAll("li[data-id]").forEach((el) => el.classList.toggle("dim", rowsLit && !lit.has(el.dataset.id)));
+  };
+  const setFind = (text) => {
+    lit = litPackages(index, findMatches(index, text, { ecosystems: state.eco }));
+    const litLabels = litBuckets(buckets, lit);
+    reportMatches(litLabels ? litLabels.size : null);
+    applyFind();
+  };
   function onSelect(label) {
     selected = selected === label ? null : label;
     renderBucket();
@@ -110,12 +129,15 @@ export function render(view, state, index, root) {
   }
   renderCore();
 
+  setFind(state.find);
+  const offFind = onFind(setFind);
   if (buckets.every((b) => b.count === 0)) {
     chartBox.append(h("p", { class: "muted" }, "No packages in the selected ecosystems."));
-    return;
+    return offFind;
   }
-  return withChart(chartBox, "D3", "chart", loadD3, (d3) => {
-    redraw = () => drawChart(d3, chartBox, buckets, selected, onSelect);
+  const stop = withChart(chartBox, "D3", "chart", loadD3, (d3) => {
+    redraw = () => { drawChart(d3, chartBox, buckets, selected, onSelect); applyFind(); };
     redraw();
   });
+  return () => { offFind(); stop(); };
 }

@@ -4,14 +4,18 @@ import { usersOf, viaOf, pathTo, resolvePackage } from "../data.js";
 import { format } from "../state.js";
 import { CATEGORY_LABELS, countLabel, formatVersions, groupByOrg, checkedEcosystems } from "../ui.js";
 import { h } from "../dom.js";
+import { pkgLabel } from "../labels.js";
 import { picker } from "./picker.js";
 
 function pkgName(index, id) {
-  return index.packages.get(id)?.name ?? id;
+  const pkg = index.packages.get(id);
+  return pkg ? pkgLabel(pkg).text : id;
 }
 
 function pkgLink(index, state, id) {
-  return h("a", { href: format({ view: "package", pkg: id, eco: state.eco }), title: id }, pkgName(index, id));
+  const pkg = index.packages.get(id);
+  const label = pkg ? pkgLabel(pkg) : null;
+  return h("a", { href: format({ view: "package", pkg: id, eco: state.eco }), title: label ? label.title : id }, label ? label.text : id);
 }
 
 function packagePicker(state, index) {
@@ -19,7 +23,7 @@ function packagePicker(state, index) {
   const allowed = new Set(checkedEcosystems(state.eco, [...new Set([...index.packages.values()].map((p) => p.ecosystem))]));
   const options = [...index.packages.values()].filter((p) => allowed.has(p.ecosystem))
     .sort((a, b) => (a.id < b.id ? -1 : 1))
-    .map((p) => ({ value: p.id, label: p.name }));
+    .map((p) => ({ value: p.id, label: pkgLabel(p).text }));
   const go = (pkg) => { location.hash = format({ view: "package", pkg, eco: state.eco }); };
   return [picker({
     label: "Package",
@@ -64,7 +68,7 @@ export function render(view, state, index, root) {
   }
   const users = usersOf(index, pkg.id);
   root.append(h("header", { class: "pkg-head" },
-    h("h3", {}, h("span", { class: `cat cat-${pkg.category}`, "aria-hidden": "true" }), pkg.name),
+    h("h3", {}, h("span", { class: `cat cat-${pkg.category}`, "aria-hidden": "true" }), pkgLabel(pkg).text),
     h("dl", {},
       h("dt", {}, "Package"), h("dd", {}, h("code", {}, pkg.id)),
       h("dt", {}, "Ecosystem"), h("dd", {}, pkg.ecosystem),

@@ -4,7 +4,8 @@
 //   Diagrid and Dapr chains  chainFlow, diagridFlow
 //   Versions views           versionSpread
 import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
-import { DAPR_FAMILIES } from "./palette.js";
+import { DAPR_FAMILIES, ECOSYSTEM_ORDER } from "./palette.js";
+import { pkgLabel, ECOSYSTEM_NAMES } from "./labels.js";
 
 const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
 const lower = (s) => s.toLowerCase();
@@ -31,7 +32,7 @@ export function landscapeTree(index, { ecosystems = null } = {}) {
     const cats = ecoMap.get(pkg.ecosystem);
     if (!cats.has(pkg.category)) cats.set(pkg.category, []);
     cats.get(pkg.category).push({
-      id: pkg.id, name: pkg.name, category: pkg.category, ecosystem: pkg.ecosystem, value: repoCount,
+      id: pkg.id, name: pkg.name, family: pkg.family ?? null, category: pkg.category, ecosystem: pkg.ecosystem, value: repoCount,
     });
   }
   const children = [...ecoMap]
@@ -91,7 +92,7 @@ export function sharedCore(index, { ecosystems = null, minRepos = 10, externalLi
   const rows = packageRepoCounts(index, ecosystems)
     .filter(({ repoCount }) => repoCount >= minRepos)
     .map(({ pkg, repoCount }) => ({
-      id: pkg.id, name: pkg.name, category: pkg.category, ecosystem: pkg.ecosystem, repoCount,
+      id: pkg.id, name: pkg.name, family: pkg.family ?? null, category: pkg.category, ecosystem: pkg.ecosystem, repoCount,
     }))
     .sort(byCountThenName);
   const ofCategory = (c) => rows.filter((r) => r.category === c);
@@ -132,7 +133,7 @@ export function circleData(index, opts = {}) {
   return {
     repos: [...repoIds].map((id) => ({ id, org: index.repos.get(id).org }))
       .sort((a, b) => cmp(a.org, b.org) || cmp(a.id, b.id)),
-    packages: [...pkgs.values()].map((p) => ({ id: p.id, name: p.name, family: p.family }))
+    packages: [...pkgs.values()].map((p) => ({ id: p.id, name: p.name, family: p.family, ecosystem: p.ecosystem, category: p.category }))
       .sort((a, b) => famRank(a.family) - famRank(b.family) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id)),
     lines: uses.map(({ repo, pkg }) => [repo, pkg.id]),
   };
@@ -200,7 +201,13 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
   };
   const rank = { repo: 0, diagrid: 1, dapr: 1, via: 2, external: 3, more: 4 };
   if (!daprChain) rank.dapr = 2;
-  const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind) }))
+  // Package nodes also carry the language tag of Dapr and Diagrid packages, their drawn text and the full tooltip text.
+  const extra = (id, kind) => {
+    if (kind === "repo" || kind === "more") return {};
+    const { tag, text, title } = pkgLabel(index.packages.get(kind === "via" ? id.slice(4) : id));
+    return { tag, text, title };
+  };
+  const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind), ...extra(id, kind) }))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
   const order = new Map(nodes.map((n, i) => [n.id, i]));
   const links = [...linkValues].map(([key, value]) => {
@@ -208,6 +215,19 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
     return { source, target, value };
   }).sort((a, b) => order.get(a.source) - order.get(b.source) || order.get(a.target) - order.get(b.target));
   return { nodes, links };
+}
+
+// One box per language for a network: the package nodes of each ecosystem, in ECOSYSTEM_ORDER.
+// Repos get no box and ecosystems without a name or packages are left out.
+export function languageGroups(nodes, index) {
+  const byEco = new Map();
+  for (const n of nodes) {
+    const eco = index.packages.get(n.id)?.ecosystem;
+    if (!eco || !ECOSYSTEM_NAMES[eco]) continue;
+    if (!byEco.has(eco)) byEco.set(eco, []);
+    byEco.get(eco).push(n.id);
+  }
+  return ECOSYSTEM_ORDER.filter((e) => byEco.has(e)).map((e) => ({ ecosystem: e, name: ECOSYSTEM_NAMES[e], ids: byEco.get(e) }));
 }
 
 export const diagridFlow = (index, opts = {}) => chainFlow(index, { ...opts, category: "diagrid" });

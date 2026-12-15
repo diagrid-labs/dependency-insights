@@ -6,7 +6,7 @@ test("state round-trips", () => {
   const s = {
     view: "search", repo: "org/a", pkg: "pkg:maven/com.x:y", q: "Dapr & co=1,#", eco: ["npm", "pypi"],
     cat: ["dapr"], direct: true, path: ["pkg:pypi/diagrid", "pkg:pypi/dapr"],
-    sub: "table", family: "Dapr .NET", indirect: true, log: true,
+    sub: "table", family: "Dapr .NET", indirect: true, log: true, find: "ag&ents",
   };
   assert.deepEqual(parse(format(s)), s);
 });
@@ -14,7 +14,7 @@ test("state round-trips", () => {
 test("state round-trips defaults and empty arrays", () => {
   const d = parse("");
   assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-    sub: null, family: null, indirect: false, log: false });
+    sub: null, family: null, indirect: false, log: false, find: "" });
   assert.deepEqual(parse(format(d)), d);
   const e = { ...d, eco: [], cat: [] };
   assert.deepEqual(parse(format(e)), e);
@@ -22,6 +22,15 @@ test("state round-trips defaults and empty arrays", () => {
 
 test("parse accepts a leading hash", () => {
   assert.equal(parse("#view=repo&repo=org%2Fa").repo, "org/a");
+});
+
+test("parse ignores unknown keys and keeps the last of a repeated key", () => {
+  const s = parse("#__proto__=x&constructor=y&toString=z&view=dapr&find=a&find=b");
+  assert.deepEqual(Object.keys(s).sort(), Object.keys(parse("")).sort());
+  assert.equal(Object.getPrototypeOf(s), Object.prototype);
+  assert.equal(typeof s.toString, "function");
+  assert.equal(s.view, "dapr");
+  assert.equal(s.find, "b");
 });
 
 test("parse survives malformed percent-encoding", () => {
@@ -46,4 +55,24 @@ test("state carries family", () => {
   assert.equal(format({ view: "dapr", family: "Dapr .NET" }), "#view=dapr&family=Dapr%20.NET");
   assert.equal(format({ view: "dapr", family: null }), "#view=dapr");
   assert.equal(parse("#view=dapr").family, null);
+});
+
+test("state round-trips find", () => {
+  assert.equal(parse(format({ view: "dapr", find: "agents" })).find, "agents");
+  assert.equal(format({ view: "dapr" }).includes("find="), false);
+});
+
+test("liveLink builds the next hash from the hash at click time", async () => {
+  const { liveLink } = await import("../js/state.js");
+  globalThis.location = { hash: format({ view: "dapr", find: "agents" }) };
+  const click = liveLink((live) => ({ ...live, sub: "network" }));
+  let prevented = false;
+  click({ defaultPrevented: false, button: 0, preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.deepEqual({ sub: parse(location.hash).sub, find: parse(location.hash).find }, { sub: "network", find: "agents" });
+  // A modified click is left to the browser.
+  const before = location.hash;
+  click({ defaultPrevented: false, button: 0, metaKey: true, preventDefault: () => { throw new Error("no"); } });
+  assert.equal(location.hash, before);
+  delete globalThis.location;
 });

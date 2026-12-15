@@ -2,18 +2,21 @@
 // Colour by category, shape by ecosystem. Click a node to add what it uses, shift-click a
 // package to add the repos that use it, double-click to open its repo or package view.
 // Labels are Cytoscape text, never HTML.
-import { format } from "../state.js";
+import { format, liveLink } from "../state.js";
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
-import { colours, fillOf, hashFor, legend, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
+import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
+import { colours, fillOf, hashFor, legend, nodePkgLabel, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
 
 const DOUBLE_CLICK_MS = 250;
 
-function describe(node) {
+function describe(node, index) {
   if (node.kind === "more") return `${node.label}: click to show them`;
-  const parts = [node.label];
+  const label = nodePkgLabel(index, node);
+  const parts = [label ? label.title : node.label];
   if (node.kind === "package") {
-    parts.push(node.ref, node.ecosystem);
+    if (!label) parts.push(node.ref);
+    parts.push(node.ecosystem);
     if (node.versions && node.versions.length) parts.push(node.versions.join(", "));
   } else {
     parts.push("repo");
@@ -43,6 +46,7 @@ function style(c) {
       },
     },
     { selector: "edge[?indirect]", style: { "line-style": "dashed" } },
+    { selector: ".faded", style: { opacity: 0.12, "text-opacity": 0.2 } },
   ];
 }
 
@@ -66,7 +70,10 @@ export function render(view, state, index, root) {
   const reset = h("button", { type: "button" }, "Reset");
   root.append(
     h("div", { class: "graph-bar" }, count, reset,
-      h("a", { href: format({ view: "orbit", repo: state.repo, pkg: state.pkg, eco: state.eco }) }, "Same start in Orbit")),
+      h("a", {
+        href: format({ view: "orbit", repo: state.repo, pkg: state.pkg, eco: state.eco, find: state.find }),
+        onclick: liveLink((live) => ({ view: "orbit", repo: state.repo, pkg: state.pkg, eco: state.eco, find: live.find })),
+      }, "Same start in Orbit")),
     h("p", { class: "muted graph-help" },
       "Click a node to add what it uses. Shift-click a package to add the repos that use it. ",
       "Double-click a node to open its repo or package view."),
@@ -84,7 +91,7 @@ export function render(view, state, index, root) {
     for (const n of nodes) {
       els.push({
         group: "nodes",
-        data: { id: n.id, label: n.label, kind: n.kind, shape: shapeOf(n), fill: fillOf(n, c), start: n.id === focus.start },
+        data: { id: n.id, label: nodePkgLabel(index, n)?.text ?? n.label, kind: n.kind, shape: shapeOf(n), fill: fillOf(n, c), start: n.id === focus.start },
       });
     }
     for (const e of edges) {
@@ -121,9 +128,30 @@ export function render(view, state, index, root) {
       nodeDimensionsIncludeLabels: true, idealEdgeLength: 70, nodeRepulsion: 6000,
     });
     layout.run();
+    applyFind();
   };
 
   const nodeById = (id) => focus.nodes().find((n) => n.id === id);
+
+  // One fade for hover and find: everything but the closed neighbourhood of `ids` fades; null fades nothing.
+  const light = (ids) => {
+    if (!cy) return;
+    cy.batch(() => {
+      if (!ids || !ids.size) { cy.elements().removeClass("faded"); return; }
+      cy.elements().addClass("faded");
+      for (const id of ids) cy.getElementById(id).closedNeighborhood().removeClass("faded");
+    });
+  };
+  let findText = state.find;
+  let findSet = null;
+  const applyFind = () => {
+    findSet = drawnFindSet(findMatches(index, findText, { ecosystems: state.eco }), focus.nodes());
+    reportMatches(findSet ? findSet.size : null);
+    if (!hovered) light(findSet);
+  };
+  let hovered = false;
+  const offFind = onFind((text) => { findText = text; applyFind(); });
+  applyFind();
 
   loadCytoscape().then(({ cytoscape }) => {
     if (disposed) return;
@@ -156,9 +184,11 @@ export function render(view, state, index, root) {
     });
     cy.on("mouseover", "node", (evt) => {
       const node = nodeById(evt.target.id());
-      if (node) status.textContent = describe(node);
+      if (node) status.textContent = describe(node, index);
+      hovered = true;
+      light(new Set([evt.target.id()]));
     });
-    cy.on("mouseout", "node", () => { status.textContent = " "; });
+    cy.on("mouseout", "node", () => { hovered = false; status.textContent = " "; light(findSet); });
     reset.addEventListener("click", () => {
       for (const t of tapTimers.values()) clearTimeout(t);
       tapTimers.clear();
@@ -173,6 +203,7 @@ export function render(view, state, index, root) {
 
   return () => {
     disposed = true;
+    offFind();
     for (const t of tapTimers.values()) clearTimeout(t);
     tapTimers.clear();
     if (layout) layout.stop();

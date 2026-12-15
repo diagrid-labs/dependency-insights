@@ -2,10 +2,11 @@
 // shared Focus, colours read from the stylesheet, node shapes and the legend.
 import { createFocus } from "../focus.js";
 import { resolvePackage, resolveRepo, ecosystemsOf } from "../data.js";
-import { format } from "../state.js";
+import { format, parse } from "../state.js";
 import { CATEGORIES, CATEGORY_LABELS, checkedEcosystems } from "../ui.js";
 import { h } from "../dom.js";
 import { picker } from "./picker.js";
+import { pkgLabel } from "../labels.js";
 
 // One shape per ecosystem. Names are Cytoscape.js shape names; points() gives the same
 // outline in unit coordinates (-1..1, y down) for the canvas legend and the p5 view.
@@ -82,6 +83,12 @@ export function fillOf(node, c) {
   return c.surface;
 }
 
+// The package label of a Focus node ({ name, tag, text, title }), or null for repos and "more" nodes.
+export function nodePkgLabel(index, node) {
+  const pkg = node.kind === "package" ? index.packages.get(node.ref) : null;
+  return pkg ? pkgLabel(pkg) : null;
+}
+
 // The start of the graph views: pkg if set, else repo.
 export function startOf(state) {
   if (state.pkg) return { pkg: state.pkg };
@@ -111,14 +118,14 @@ export function hashFor(node, state, view) {
 export function startPickers(view, state, index) {
   const out = h("div", { class: "picker-out", "aria-live": "polite" });
   const allowed = new Set(checkedEcosystems(state.eco, ecosystemsOf(index)));
-  const goPkg = (pkg) => { location.hash = format({ view, pkg, eco: state.eco }); };
+  const goPkg = (pkg) => { location.hash = format({ view, pkg, eco: state.eco, find: parse(location.hash).find }); };
   const repoPick = picker({
     label: "Start from a repo",
     placeholder: "org/repo",
     value: state.pkg ? "" : state.repo ?? "",
     options: [...index.repos.keys()].sort().map((id) => ({ value: id })),
     resolve: (text) => resolveRepo(index, text),
-    onPick: (repo) => { location.hash = format({ view, repo, eco: state.eco }); },
+    onPick: (repo) => { location.hash = format({ view, repo, eco: state.eco, find: parse(location.hash).find }); },
     onMiss: (text) => { out.replaceChildren(h("p", { class: "muted" }, `No repo matches "${text}".`)); },
   });
   const pkgPick = picker({
@@ -126,7 +133,7 @@ export function startPickers(view, state, index) {
     placeholder: "Name or purl, e.g. Dapr.Workflow",
     value: state.pkg ?? "",
     options: [...index.packages.values()].filter((p) => allowed.has(p.ecosystem))
-      .sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => ({ value: p.id, label: p.name })),
+      .sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => ({ value: p.id, label: pkgLabel(p).text })),
     resolve: (text) => resolvePackage(index, text),
     onPick: (ids) => {
       if (ids.length === 1) { goPkg(ids[0]); return; }

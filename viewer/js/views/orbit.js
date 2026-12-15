@@ -2,13 +2,15 @@
 // the centre and each level gets its own ring, nodes evenly spaced on it, coloured by
 // category with the same shapes and colours as the Graph view. Click a node to re-centre
 // on it; click a "+N more" node to show the rest. Text is drawn on the canvas.
-import { format } from "../state.js";
+import { format, liveLink } from "../state.js";
+import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { h } from "../dom.js";
-import { colours, fillOf, hashFor, legend, points, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
+import { colours, fillOf, hashFor, legend, nodePkgLabel, points, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
 
 const P5_URL = "https://cdn.jsdelivr.net/npm/p5@1.11.3/lib/p5.min.js";
 const NODE_R = 7;
 const START_R = 12;
+const FADE = 0.15; // alpha of what is not lit
 const LABEL_LIMIT = 24; // label every node on a ring with at most this many nodes
 
 let p5Loading = null;
@@ -25,10 +27,11 @@ function loadP5() {
   return p5Loading;
 }
 
-function describe(node) {
+function describe(node, index) {
   if (node.kind === "more") return `${node.label}: click to show them`;
   if (node.kind === "repo") return `${node.label} · repo · level ${node.level}`;
-  return [node.label, node.ref, node.ecosystem, node.versions?.length ? node.versions.join(", ") : null, `level ${node.level}`].filter((x) => x != null).join(" · ");
+  const label = nodePkgLabel(index, node);
+  return [...(label ? [label.title] : [node.label, node.ref]), node.ecosystem, node.versions?.length ? node.versions.join(", ") : null, `level ${node.level}`].filter((x) => x != null).join(" · ");
 }
 
 // Positions: start in the centre, ring k for level k, nodes in Focus order on each ring.
@@ -63,6 +66,7 @@ export function render(view, state, index, root) {
     return undefined;
   }
   const focus = sharedFocus(index, start, state.eco);
+  const textOf = (n) => nodePkgLabel(index, n)?.text ?? n.label;
   if (!focus.start) {
     root.append(h("p", { class: "notice" }, `No ${start.pkg ? "package" : "repo"} named ${start.pkg ?? start.repo} in the data.`));
     return undefined;
@@ -74,25 +78,50 @@ export function render(view, state, index, root) {
   const box = h("div", { class: "graph-canvas orbit-canvas", role: "img", "aria-label": `Orbit of ${start.pkg ?? start.repo}` });
   root.append(
     h("div", { class: "graph-bar" }, count,
-      h("a", { href: format({ view: "graph", repo: state.repo, pkg: state.pkg, eco: state.eco }) }, "Same start in Graph")),
+      h("a", {
+        href: format({ view: "graph", repo: state.repo, pkg: state.pkg, eco: state.eco, find: state.find }),
+        onclick: liveLink((live) => ({ view: "graph", repo: state.repo, pkg: state.pkg, eco: state.eco, find: live.find })),
+      }, "Same start in Graph")),
     h("p", { class: "muted graph-help" }, "Clicking a node re-centres the orbit on it. Click a +N more node to show the rest. One ring per level."),
     legend(index, c), box, status);
 
   let instance = null;
   let disposed = false;
+  let findText = state.find;
+  let refind = null; // set once the sketch exists
+  const offFind = onFind((text) => { findText = text; if (refind) refind(); });
+  // Show the count now; the sketch takes over once the library has loaded.
+  const early = drawnFindSet(findMatches(index, findText, { ecosystems: state.eco }), focus.nodes());
+  reportMatches(early ? early.size : null);
 
   const sketch = (p) => {
     let nodes = [];
     let edges = [];
     let layout = null;
     let hover = null;
+    let findSet = null;
+    let keys = null; // ids whose closed neighbourhood is lit: the hovered node, else the find matches
+    let near = null; // the lit neighbourhood
+
+    // One light for hover and find. Hover wins while the pointer is on a node.
+    const light = () => {
+      keys = hover ? new Set([hover.id]) : findSet && findSet.size ? findSet : null;
+      near = keys ? closedNeighbourhood(keys, edges) : null;
+    };
+    const computeFind = () => {
+      findSet = drawnFindSet(findMatches(index, findText, { ecosystems: state.eco }), nodes);
+      reportMatches(findSet ? findSet.size : null);
+      light();
+    };
 
     const relayout = () => {
       nodes = focus.nodes();
       edges = focus.edges();
       layout = orbitLayout(nodes, focus.start, p.width, p.height);
       count.textContent = `${nodes.length} nodes, ${edges.length} edges`;
+      computeFind();
     };
+    refind = () => { computeFind(); p.redraw(); };
     const inside = () => p.mouseX >= 0 && p.mouseY >= 0 && p.mouseX <= p.width && p.mouseY <= p.height;
     const hit = () => {
       if (!inside()) return null;
@@ -141,37 +170,41 @@ export function render(view, state, index, root) {
         const a = positions.get(e.from);
         const b = positions.get(e.to);
         if (!a || !b) continue;
-        const lit = hover && (e.from === hover.id || e.to === hover.id);
+        const lit = keys && (keys.has(e.from) || keys.has(e.to));
+        p.drawingContext.globalAlpha = keys && !lit ? FADE : 1;
         p.stroke(lit ? c.text : c.border);
         p.strokeWeight(lit ? 1.5 : 1);
         if (e.direct === false) p.drawingContext.setLineDash([4, 3]);
         p.line(a.x, a.y, b.x, b.y);
         p.drawingContext.setLineDash([]);
+        p.drawingContext.globalAlpha = 1;
       }
 
       p.textSize(10);
       for (const n of nodes) {
         const pos = positions.get(n.id);
+        p.drawingContext.globalAlpha = near && !near.has(n.id) ? FADE : 1;
         p.fill(fillOf(n, c));
         p.stroke(n.id === focus.start ? c.focus : c.text);
         p.strokeWeight(n.id === focus.start ? 3 : n.kind === "repo" ? 2 : 1);
         if (n.kind === "more") p.drawingContext.setLineDash([2, 2]);
         shape(n, pos);
         p.drawingContext.setLineDash([]);
-        const showLabel = n.id === focus.start || n.kind === "more" || !pos.crowded || (hover && hover.id === n.id);
-        if (!showLabel) continue;
+        const showLabel = n.id === focus.start || n.kind === "more" || !pos.crowded || (keys && keys.has(n.id));
+        if (!showLabel) { p.drawingContext.globalAlpha = 1; continue; }
         p.noStroke();
         p.fill(n.kind === "more" ? c.muted : c.text);
         if (n.id === focus.start) {
           p.textAlign(p.CENTER, p.TOP);
           p.textStyle(p.BOLD);
-          p.text(n.label, pos.x, pos.y + pos.r + 5);
+          p.text(textOf(n), pos.x, pos.y + pos.r + 5);
           p.textStyle(p.NORMAL);
         } else {
           const right = Math.cos(pos.angle) >= 0;
           p.textAlign(right ? p.LEFT : p.RIGHT, p.CENTER);
-          p.text(n.label, pos.x + Math.cos(pos.angle) * (pos.r + 4), pos.y + Math.sin(pos.angle) * (pos.r + 4));
+          p.text(textOf(n), pos.x + Math.cos(pos.angle) * (pos.r + 4), pos.y + Math.sin(pos.angle) * (pos.r + 4));
         }
+        p.drawingContext.globalAlpha = 1;
       }
     };
 
@@ -179,7 +212,8 @@ export function render(view, state, index, root) {
       const n = hit();
       if ((n && n.id) !== (hover && hover.id)) {
         hover = n;
-        status.textContent = n ? describe(n) : " ";
+        light();
+        status.textContent = n ? describe(n, index) : " ";
         box.style.cursor = n ? "pointer" : "";
         p.redraw();
       }
@@ -213,6 +247,7 @@ export function render(view, state, index, root) {
 
   return () => {
     disposed = true;
+    offFind();
     if (instance) instance.remove();
     instance = null;
   };

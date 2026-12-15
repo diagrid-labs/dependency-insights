@@ -4,9 +4,10 @@
 import { loadD3 } from "../d3.js";
 import { fingerprints } from "../insights.js";
 import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
-import { format } from "../state.js";
+import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
+import { findMatches, litRepos, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 
 const BAR_HEIGHT = 14;
@@ -57,7 +58,7 @@ export function render(view, state, index, root) {
   const toggleLog = h("label", { class: "check" },
     h("input", {
       type: "checkbox", checked: state.log,
-      onchange: (e) => { location.hash = format({ ...state, log: e.target.checked }); },
+      onchange: (e) => { location.hash = format({ ...parse(location.hash), log: e.target.checked }); },
     }), "Log scale");
   const legend = h("div", { class: "legend" },
     legendEcos.map((e) => h("span", {}, h("span", { class: "swatch-fill", style: `background:${ecoColour(e)}`, "aria-hidden": "true" }), e)),
@@ -81,5 +82,16 @@ export function render(view, state, index, root) {
   const box = h("div", {}, list);
   root.append(box);
 
-  return withChart(box, "D3", "bars", loadD3, (d3) => drawBars(d3, list, rows, state.log));
+  // Find: matched repos and the repos that use a matched package stay lit, the other rows fade.
+  const rowEls = [...list.children];
+  const applyFind = (text) => {
+    const lit = litRepos(index, findMatches(index, text, { ecosystems: state.eco }));
+    const hits = lit ? rows.filter((r) => lit.has(r.repo)).length : 0;
+    reportMatches(lit ? hits : null);
+    rowEls.forEach((el, i) => el.classList.toggle("dim", hits > 0 && !lit.has(rows[i].repo)));
+  };
+  applyFind(state.find);
+  const offFind = onFind(applyFind);
+  const stop = withChart(box, "D3", "bars", loadD3, (d3) => drawBars(d3, list, rows, state.log));
+  return () => { offFind(); stop(); };
 }

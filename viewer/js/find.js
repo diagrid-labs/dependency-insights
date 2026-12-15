@@ -1,0 +1,132 @@
+// Shared find: matching and listener plumbing. Pure apart from reportMatches.
+export const MIN_FIND = 2;
+export const FIND_PAUSE_MS = 150;
+
+export function findMatches(index, text, { ecosystems = null } = {}) {
+  const needle = String(text ?? "").trim().toLowerCase();
+  if (needle.length < MIN_FIND) return null;
+  const allowed = ecosystems == null ? null : new Set(ecosystems);
+  const repos = new Set();
+  const packages = new Set();
+  for (const id of index.repos.keys()) {
+    if (id.toLowerCase().includes(needle)) repos.add(id);
+  }
+  for (const p of index.packages.values()) {
+    if (allowed && !allowed.has(p.ecosystem)) continue;
+    const hay = [p.name, p.id, p.family];
+    if (hay.some((s) => s != null && String(s).toLowerCase().includes(needle))) packages.add(p.id);
+  }
+  return { repos, packages };
+}
+
+const listeners = new Set();
+
+export function onFind(callback) {
+  listeners.add(callback);
+  return () => { listeners.delete(callback); };
+}
+
+export function notifyFind(text) {
+  for (const cb of [...listeners]) cb(text);
+}
+
+export function countText(n) {
+  if (n == null) return "";
+  if (n === 0) return "No matches in this view";
+  return n === 1 ? "1 match in this view" : `${n} matches in this view`;
+}
+
+export function reportMatches(n) {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById("find-status");
+  if (el) el.textContent = countText(n);
+}
+
+// The drawn nodes ({ id, kind, ref }) that the matches name: a repo node by its repo id, a package node
+// by its package id. Null when there is no find, so a view can tell "no find" from "no matches".
+export function drawnFindSet(matches, nodes) {
+  if (!matches) return null;
+  const out = new Set();
+  for (const n of nodes) {
+    if ((n.kind === "repo" && matches.repos.has(n.ref)) || (n.kind === "package" && matches.packages.has(n.ref))) out.add(n.id);
+  }
+  return out;
+}
+
+// The ids in `ids` plus every node joined to one of them by an edge ({ from, to }): what a hover lights.
+export function closedNeighbourhood(ids, edges) {
+  const out = new Set(ids);
+  for (const e of edges) {
+    if (ids.has(e.from)) out.add(e.to);
+    if (ids.has(e.to)) out.add(e.from);
+  }
+  return out;
+}
+
+// ---- Helpers for the chain, versions, overview, repos and reuse views ----
+
+// Ids of the packages that any repo in `repoIds` uses.
+export function packagesOfRepos(index, repoIds) {
+  const out = new Set();
+  for (const repo of repoIds) for (const u of index.usesByRepo.get(repo) || []) out.add(u.package);
+  return out;
+}
+
+// Ids of the repos that use any package in `pkgIds`.
+export function reposOfPackages(index, pkgIds) {
+  const out = new Set();
+  for (const pkg of pkgIds) for (const u of index.usesByPkg.get(pkg) || []) out.add(u.repo);
+  return out;
+}
+
+// Matched packages plus the packages of matched repos. Null when there is no find.
+export function litPackages(index, matches) {
+  if (!matches) return null;
+  return new Set([...matches.packages, ...packagesOfRepos(index, matches.repos)]);
+}
+
+// Matched repos plus the repos that use a matched package. Null when there is no find.
+export function litRepos(index, matches) {
+  if (!matches) return null;
+  return new Set([...matches.repos, ...reposOfPackages(index, matches.packages)]);
+}
+
+// Chain nodes the matches name. A repo node id is the repo id and a package node id is the package id,
+// except "via:<package id>", which is the same package one column on. Null when there is no find.
+export function chainFindSet(matches, nodes) {
+  if (!matches) return null;
+  const out = new Set();
+  for (const n of nodes) {
+    const pkg = n.id.startsWith("via:") ? n.id.slice(4) : n.id;
+    if (n.kind === "repo" ? matches.repos.has(n.id) : matches.packages.has(pkg)) out.add(n.id);
+  }
+  return out;
+}
+
+// Labels of the reuse buckets that hold a package in `lit`. Null when there is no find.
+export function litBuckets(buckets, lit) {
+  if (!lit) return null;
+  return new Set(buckets.filter((b) => b.packages.some((id) => lit.has(id))).map((b) => b.label));
+}
+
+export const dotKey = (rowId, repo, version) => `${rowId}\0${repo}\0${version}`;
+
+// What the matches light in the Versions rows ({ id, dots: [{ repo, version }] }): a matched package lights its
+// whole row; a matched repo lights its dots and their rows. `count` is the matched packages plus matched repos drawn.
+export function versionsLit(rows, matches) {
+  if (!matches) return null;
+  const litRows = new Set();
+  const litDots = new Set();
+  const repos = new Set();
+  let packages = 0;
+  for (const row of rows) {
+    const byPackage = matches.packages.has(row.id);
+    if (byPackage) { litRows.add(row.id); packages++; }
+    for (const d of row.dots) {
+      const byRepo = matches.repos.has(d.repo);
+      if (byRepo) repos.add(d.repo);
+      if (byPackage || byRepo) { litRows.add(row.id); litDots.add(dotKey(row.id, d.repo, d.version)); }
+    }
+  }
+  return { rows: litRows, dots: litDots, count: packages + repos.size };
+}

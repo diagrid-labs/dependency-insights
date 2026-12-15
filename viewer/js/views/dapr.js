@@ -8,12 +8,13 @@ import { loadD3 } from "../d3.js";
 import { circleData, chainFlow } from "../insights.js";
 import { ecoAllowed } from "../data.js";
 import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette.js";
-import { format } from "../state.js";
+import { format, parse, liveLink } from "../state.js";
 import { countLabel } from "../ui.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
-import { clamp, ellipsize } from "../labels.js";
+import { clamp, ellipsize, fitLabels, pkgLabel } from "../labels.js";
+import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 import { networkView, swatchLegend } from "./network.js";
 
@@ -36,7 +37,8 @@ const emptyState = (msg) => h("p", { class: "muted" }, msg);
 
 // ---- Circle ----
 
-function drawCircle(d3, figure, data, state, status) {
+// Returns apply(): re-lights the circle from getFind() unless the pointer is on a leaf.
+function drawCircle(d3, figure, data, state, status, getFind) {
   d3.select(figure).selectAll("svg").remove();
   const width = clamp(figure.clientWidth || 640, 280, 900);
   const n = data.repos.length + data.packages.length;
@@ -52,7 +54,7 @@ function drawCircle(d3, figure, data, state, status) {
     name: "root",
     children: [
       { name: "Repos", children: [...byOrg].map(([name, rs]) => ({ name, children: rs.map((r) => ({ kind: "repo", id: r.id, name: r.id })) })) },
-      { name: "Packages", children: [...byFamily].map(([name, ps]) => ({ name, children: ps.map((p) => ({ kind: "pkg", id: p.id, name: p.name, family: p.family })) })) },
+      { name: "Packages", children: [...byFamily].map(([name, ps]) => ({ name, children: ps.map((p) => ({ kind: "pkg", id: p.id, name: p.name, family: p.family, ...pkgLabel(p) })) })) },
     ],
   };
   const root = d3.hierarchy(tree);
@@ -71,33 +73,39 @@ function drawCircle(d3, figure, data, state, status) {
   const marks = svg.append("g").selectAll("g").data(leaves).join("g").attr("class", "cl-leaf")
     .attr("transform", (d) => `rotate(${(d.x * 180) / Math.PI - 90}) translate(${d.y})`)
     .attr("tabindex", 0).attr("role", "link")
-    .attr("aria-label", (d) => (d.data.kind === "repo" ? `Repo ${d.data.name}` : `Package ${d.data.name}`));
+    .attr("aria-label", (d) => (d.data.kind === "repo" ? `Repo ${d.data.name}` : `Package ${d.data.text}`));
   marks.append("circle").attr("r", 3).style("fill", colourOf);
-  marks.append("title").text((d) => d.data.name);
+  marks.append("title").text((d) => (d.data.kind === "pkg" ? d.data.title : d.data.name));
   if (roomy) {
     marks.append("text").attr("class", "chord-label").attr("font-size", font).attr("dy", "0.32em")
       .attr("x", (d) => (d.x > Math.PI ? -7 : 7))
       .attr("text-anchor", (d) => (d.x > Math.PI ? "end" : "start"))
       .attr("transform", (d) => (d.x > Math.PI ? "rotate(180)" : null))
-      .text((d) => ellipsize(d.data.name, Math.floor((margin - 10) / (font * 0.58))));
+      .text((d) => {
+        const max = Math.floor((margin - 10) / (font * 0.58));
+        return d.data.kind === "pkg" ? fitLabels([d.data], max)[0] : ellipsize(d.data.name, max);
+      });
   }
 
-  const connected = (leaf) => {
-    const set = new Set([leaf]);
-    for (const p of pairs) { if (p.s === leaf) set.add(p.t); else if (p.t === leaf) set.add(p.s); }
-    return set;
+  // One light for hover and find: the leaves in `ids`, the lines at them and the leaves those join; the rest fades.
+  const joins = pairs.map((p) => ({ from: p.s.data.id, to: p.t.data.id }));
+  const light = (ids) => {
+    const on = ids && ids.size > 0;
+    const near = on ? closedNeighbourhood(ids, joins) : null;
+    svg.classed("is-hovering", on);
+    lines.classed("hot", (p) => on && (ids.has(p.s.data.id) || ids.has(p.t.data.id)));
+    marks.classed("hot", (m) => on && near.has(m.data.id));
+    return near;
   };
+  let hovered = false;
   const enter = (event, d) => {
-    const near = connected(d);
-    svg.classed("is-hovering", true);
-    lines.classed("hot", (p) => p.s === d || p.t === d);
-    marks.classed("hot", (m) => near.has(m));
-    status.textContent = `${d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
+    hovered = true;
+    const near = light(new Set([d.data.id]));
+    status.textContent = `${d.data.text ?? d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
   };
   const leave = () => {
-    svg.classed("is-hovering", false);
-    lines.classed("hot", false);
-    marks.classed("hot", false);
+    hovered = false;
+    light(getFind());
     status.textContent = "";
   };
   const open = (d) => {
@@ -107,6 +115,9 @@ function drawCircle(d3, figure, data, state, status) {
   };
   marks.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, d) => open(d))
     .on("keydown", (event, d) => { if (event.key === "Enter") open(d); });
+  const apply = () => { if (!hovered) light(getFind()); };
+  apply();
+  return apply;
 }
 
 // Family colour key under the circle: the line and package colours encode family, and
@@ -134,7 +145,7 @@ function clustersView(state, index, body, opts) {
   const nodes = [
     ...data.repos.map((r) => ({ id: r.id, label: r.id.split("/").pop(), title: r.id, kind: "repo", ref: r.id, paint: "var(--muted)" })),
     ...data.packages.map((p) => ({
-      id: p.id, label: p.name, title: `${p.name} (${p.family ?? "Other"})`, kind: "package", ref: p.id,
+      id: p.id, label: pkgLabel(p).text, title: pkgLabel(p).title, kind: "package", ref: p.id,
       paint: familyColour(p.family ?? "Other"),
     })),
   ];
@@ -145,7 +156,7 @@ function clustersView(state, index, body, opts) {
   body.append(h("p", { class: "muted" },
     "Each Dapr package family sits on its own circle. Repos are placed between the families they use. A line joins a repo to a package it uses."));
   return networkView(body, state, {
-    nodes, groups, layout: "cise",
+    nodes, groups, layout: "cise", index,
     edges: data.lines.map(([source, target]) => ({ source, target })),
     ariaLabel: "Repos and the Dapr packages they use, with each package family on its own circle",
     what: "Dapr clusters",
@@ -162,7 +173,21 @@ function circleView(state, index, body, opts) {
   body.append(h("p", { class: "muted" },
     "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses."),
   box.figure, box.status, circleLegend(data));
-  return withD3(box.figure, "circle", (d3) => drawCircle(d3, box.figure, data, state, box.status));
+  const leaves = [
+    ...data.repos.map((r) => ({ id: r.id, kind: "repo", ref: r.id })),
+    ...data.packages.map((p) => ({ id: p.id, kind: "package", ref: p.id })),
+  ];
+  let findSet = null;
+  let apply = null;
+  const setFind = (text) => {
+    findSet = drawnFindSet(findMatches(index, text, { ecosystems: state.eco }), leaves);
+    reportMatches(findSet ? findSet.size : null);
+    apply?.();
+  };
+  setFind(state.find);
+  const offFind = onFind(setFind);
+  const stop = withD3(box.figure, "circle", (d3) => { apply = drawCircle(d3, box.figure, data, state, box.status, () => findSet); });
+  return () => { offFind(); stop(); };
 }
 
 // ---- Chain ----
@@ -180,7 +205,7 @@ function familyFilter(state, index) {
   const families = familiesPresent(index, state.eco, state.family);
   if (!families.length) return null;
   return h("label", { class: "family-filter" }, "Family",
-    h("select", { onchange: (e) => { location.hash = hashFor(state, { family: e.target.value || null }); } },
+    h("select", { onchange: (e) => { location.hash = hashFor(parse(location.hash), { family: e.target.value || null }); } },
       h("option", { value: "", selected: state.family == null }, "All families"),
       families.map((f) => h("option", { value: f, selected: f === state.family }, f))));
 }
@@ -193,7 +218,7 @@ function chainTab(state, index, body) {
       : "No repo uses a Dapr package in the selected ecosystems."));
     return undefined;
   }
-  return chainView(body, flow, state, {
+  return chainView(body, flow, state, index, {
     intro: "Repos on the left, the Dapr packages they use in the middle, and the Dapr packages those depend on, "
       + "at the version the repo uses, on the right.",
     ariaLabel: "Repos, the Dapr packages they use and the Dapr packages those depend on",
@@ -208,12 +233,13 @@ export function render(view, state, index, root) {
   const subNav = h("nav", { class: "subnav", "aria-label": "Dapr views" },
     SUBS.map(([key, label]) => h("a", {
       href: hashFor(state, { view: "dapr", sub: key === "chain" ? null : key }),
+      onclick: liveLink((live) => ({ ...live, view: "dapr", sub: key === "chain" ? null : key })),
       "aria-current": key === sub ? "page" : null,
     }, label)));
   const indirect = h("label", { class: "check" },
     h("input", {
       type: "checkbox", checked: state.indirect,
-      onchange: (e) => { location.hash = hashFor(state, { indirect: e.target.checked }); },
+      onchange: (e) => { location.hash = hashFor(parse(location.hash), { indirect: e.target.checked }); },
     }), "Include indirect uses");
   const body = h("div", {});
   root.append(h("h2", {}, "Dapr"),

@@ -4,10 +4,12 @@
 // Labels are Cytoscape text, never HTML.
 //   nodes     [{ id, label, title, kind: "repo" | "package", ref, paint }]  paint is a CSS colour, e.g. "var(--slot-3)"
 //   edges     [{ source, target, indirect? }]
-//   groups    [{ name, paint, ids }]  CiSE clusters; with fCoSE (or as the CiSE fallback) compound parents
+//   groups    [{ name, paint, ids }]  CiSE clusters; with layout "grouped" (or as the CiSE fallback) compound parents
+//   layout    "cise" | "grouped" | "fcose"
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
 import { colours, hashFor } from "./graph-common.js";
+import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 
 const DOUBLE_CLICK_MS = 350;
@@ -42,6 +44,8 @@ function style(c) {
         "min-zoomed-font-size": 0,
       },
     },
+    // The language boxes of the grouped layout are the main structure there, so their labels are larger.
+    { selector: "node[?group][?boxed]", style: { "font-size": 18 } },
     {
       selector: "node[?ring]",
       style: {
@@ -65,7 +69,7 @@ function style(c) {
 }
 
 export function networkView(body, state, opts) {
-  const { nodes, edges, layout, groups = [], ariaLabel, what, legend } = opts;
+  const { nodes, edges, layout, groups = [], ariaLabel, what, legend, index } = opts;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const status = h("p", { class: "graph-status muted", "aria-live": "polite" }, " ");
   const box = h("div", { class: "net-canvas", role: "img", "aria-label": ariaLabel });
@@ -82,17 +86,39 @@ export function networkView(body, state, opts) {
   let last = { id: null, at: 0 };
   const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   const restyle = () => { if (cy) cy.style(style(colours())); };
+
+  // One fade for hover and find: everything but the closed neighbourhood of `ids` fades; null fades nothing.
+  // Rings and group boxes never fade.
+  const light = (ids) => {
+    if (!cy) return;
+    cy.batch(() => {
+      const fadable = cy.elements().not("[?ring]").not("[?group]");
+      if (!ids || !ids.size) { fadable.removeClass("faded"); return; }
+      fadable.addClass("faded");
+      for (const id of ids) cy.getElementById(id).closedNeighborhood().removeClass("faded");
+    });
+  };
+  let hovered = false;
+  let findText = state.find;
+  let findSet = null;
+  const applyFind = () => {
+    findSet = drawnFindSet(index ? findMatches(index, findText, { ecosystems: state.eco }) : null, nodes);
+    reportMatches(findSet ? findSet.size : null);
+    if (!hovered) light(findSet);
+  };
+  const offFind = onFind((text) => { findText = text; applyFind(); });
+  applyFind();
   scheme?.addEventListener("change", restyle);
 
   const create = ({ cytoscape, cise }) => {
     const circular = layout === "cise" && cise;
-    // Without CiSE the groups become compound parents, laid out by fCoSE.
-    const parents = layout === "cise" && !cise;
-    if (parents) note.hidden = false;
+    // Groups become compound parents, laid out by fCoSE: always for "grouped", and as the fallback when CiSE is missing.
+    const parents = layout === "grouped" || (layout === "cise" && !cise);
+    if (layout === "cise" && !cise) note.hidden = false;
     const parentOf = new Map();
     if (parents) for (const g of groups) for (const id of g.ids) parentOf.set(id, `group:${g.name}`);
     const els = [
-      ...(parents ? groups.map((g) => ({ group: "nodes", data: { id: `group:${g.name}`, label: g.name, paint: g.paint, group: true } })) : []),
+      ...(parents ? groups.map((g) => ({ group: "nodes", data: { id: `group:${g.name}`, label: g.name, paint: g.paint, group: true, boxed: layout === "grouped" } })) : []),
       ...nodes.map((n) => ({ group: "nodes", data: { id: n.id, label: n.label, kind: n.kind, paint: n.paint, parent: parentOf.get(n.id) } })),
       ...edges.map((e, i) => ({ group: "edges", data: { id: `e${i}`, source: e.source, target: e.target, indirect: Boolean(e.indirect) } })),
     ];
@@ -124,13 +150,14 @@ export function networkView(body, state, opts) {
     } else {
       run({ name: "fcose", randomize: true, idealEdgeLength: 70, nodeRepulsion: 6000 });
     }
+    applyFind();
     cy.on("mouseover", "node[!group]", (evt) => {
       const node = evt.target;
-      cy.elements().not("[?ring]").addClass("faded");
-      node.closedNeighborhood().removeClass("faded");
+      hovered = true;
+      light(new Set([node.id()]));
       status.textContent = byId.get(node.id())?.title ?? " ";
     });
-    cy.on("mouseout", "node[!group]", () => { cy.elements().removeClass("faded"); status.textContent = " "; });
+    cy.on("mouseout", "node[!group]", () => { hovered = false; light(findSet); status.textContent = " "; });
     // Cytoscape's dbltap also fires for quick taps on two different nodes, so it is told apart here.
     cy.on("tap", "node[!group]", (evt) => {
       const id = evt.target.id();
@@ -153,6 +180,7 @@ export function networkView(body, state, opts) {
   return () => {
     disposed = true;
     stop();
+    offFind();
     scheme?.removeEventListener("change", restyle);
     if (cy) cy.destroy();
     cy = null;
