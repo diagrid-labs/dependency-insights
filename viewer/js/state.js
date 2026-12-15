@@ -8,26 +8,23 @@ const dec = (s) => {
 };
 const list = (s) => (s === "" ? [] : s.split(",").map(dec));
 
+// The keys parse() reads, by how each value is decoded. Only these names are ever written to the result,
+// so a hash can't set any other property.
+const TEXT_KEYS = ["view", "repo", "pkg", "q", "sub", "family", "find"];
+const LIST_KEYS = ["eco", "cat", "path"];
+const FLAG_KEYS = ["direct", "indirect", "log"];
+
 export function parse(hash = "") {
   const out = { ...DEFAULTS, path: [] };
-  const body = String(hash).replace(/^#/, "");
-  for (const part of body.split("&")) {
+  const raw = new Map(); // a key given twice keeps its last value
+  for (const part of String(hash).replace(/^#/, "").split("&")) {
     if (!part) continue;
     const i = part.indexOf("=");
-    const key = i < 0 ? part : part.slice(0, i);
-    const raw = i < 0 ? "" : part.slice(i + 1);
-    switch (key) {
-      case "view": case "repo": case "pkg": case "q": case "sub": case "family": case "find":
-        out[key] = dec(raw);
-        break;
-      case "eco": case "cat": case "path":
-        out[key] = list(raw);
-        break;
-      case "direct": case "indirect": case "log":
-        out[key] = raw === "1";
-        break;
-    }
+    raw.set(i < 0 ? part : part.slice(0, i), i < 0 ? "" : part.slice(i + 1));
   }
+  for (const key of TEXT_KEYS) if (raw.has(key)) out[key] = dec(raw.get(key));
+  for (const key of LIST_KEYS) if (raw.has(key)) out[key] = list(raw.get(key));
+  for (const key of FLAG_KEYS) if (raw.has(key)) out[key] = raw.get(key) === "1";
   if (!out.view) out.view = DEFAULTS.view;
   return out;
 }

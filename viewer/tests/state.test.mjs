@@ -24,6 +24,15 @@ test("parse accepts a leading hash", () => {
   assert.equal(parse("#view=repo&repo=org%2Fa").repo, "org/a");
 });
 
+test("parse ignores unknown keys and keeps the last of a repeated key", () => {
+  const s = parse("#__proto__=x&constructor=y&toString=z&view=dapr&find=a&find=b");
+  assert.deepEqual(Object.keys(s).sort(), Object.keys(parse("")).sort());
+  assert.equal(Object.getPrototypeOf(s), Object.prototype);
+  assert.equal(typeof s.toString, "function");
+  assert.equal(s.view, "dapr");
+  assert.equal(s.find, "b");
+});
+
 test("parse survives malformed percent-encoding", () => {
   assert.equal(parse("#q=100%").q, "100%");
   assert.equal(parse("#repo=%E0%A4").repo, "%E0%A4");
