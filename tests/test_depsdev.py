@@ -255,15 +255,47 @@ def test_registry_display_names_are_recorded():
     assert registry.display_name("pkg:maven/nope") is None
 
 
-def test_nuget_uses_highest_lower_bound_across_framework_groups():
-    body = (
-        '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><dependencies>'
-        '<group targetFramework="net8.0"><dependency id="X" version="[8.0.0, )"/>'
-        '<dependency id="Y" version="1.0.0"/></group>'
-        '<group targetFramework="net10.0"><dependency id="X" version="[10.0.1, )"/>'
-        '<dependency id="Y" version="(1.0, )"/></group>'
-        '<group targetFramework="net9.0"><dependency id="X" version="9.0.2"/></group>'
-        '</dependencies></metadata></package>'
+def _groups(*groups: tuple[str | None, str]) -> str:
+    inner = "".join(
+        (f'<group targetFramework="{t}">' if t else "<group>") + deps + "</group>" for t, deps in groups
     )
-    out = {l.to_pkg: l.to_version for l in nuget_dependencies(FakeClient({nuget_url("a", "1.0.0"): body}), "a", "1.0.0")}
-    assert out == {"pkg:nuget/x": "10.0.1", "pkg:nuget/y": "1.0.0"}
+    return (
+        '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata>'
+        f"<dependencies>{inner}</dependencies></metadata></package>"
+    )
+
+
+def _deps_of(body: str) -> dict:
+    links = nuget_dependencies(FakeClient({nuget_url("a", "1.0.0"): body}), "a", "1.0.0")
+    return {l.to_pkg: l.to_version for l in links}
+
+
+def test_nuget_uses_only_the_newest_framework_group():
+    body = _groups(
+        ("net8.0", '<dependency id="X" version="[8.0.0, )"/><dependency id="Old" version="1.0.0"/>'),
+        ("net10.0", '<dependency id="X" version="[10.0.1, )"/><dependency id="Y" version="(1.0, )"/>'),
+        ("net9.0", '<dependency id="X" version="9.0.2"/>'),
+    )
+    assert _deps_of(body) == {"pkg:nuget/x": "10.0.1", "pkg:nuget/y": None}
+
+
+def test_nuget_framework_order_standard_beats_framework():
+    body = _groups(
+        (".NETFramework4.6.2", '<dependency id="System.Memory" version="4.5.5"/>'),
+        (".NETStandard2.0", '<dependency id="Std" version="2.0.0"/>'),
+        ("net48", '<dependency id="Legacy" version="1.0.0"/>'),
+    )
+    assert _deps_of(body) == {"pkg:nuget/std": "2.0.0"}
+
+
+def test_nuget_modern_net_beats_core_and_untargeted_group():
+    body = _groups(
+        (None, '<dependency id="Any" version="1.0.0"/>'),
+        ("netcoreapp3.1", '<dependency id="Core" version="3.1.0"/>'),
+        ("net6.0-windows7.0", '<dependency id="Modern" version="6.0.0"/>'),
+    )
+    assert _deps_of(body) == {"pkg:nuget/modern": "6.0.0"}
+
+
+def test_nuget_untargeted_group_used_when_alone():
+    assert _deps_of(_groups((None, '<dependency id="Any" version="1.0.0"/>'))) == {"pkg:nuget/any": "1.0.0"}

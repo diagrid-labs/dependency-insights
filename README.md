@@ -48,7 +48,7 @@ The cache (`.cache/`, gitignored) holds response bodies only. It keeps files rea
 - **GitHub's dependency graph.** For each repo the collector downloads the SBOM that GitHub builds from the repo's manifests. This gives the packages and their versions.
 - **.NET versions.** Many .NET repos set versions centrally or implicitly. The collector reads `Directory.Packages.props` and `Directory.Build.props` and the `Sdk` attributes of project files to fill them in.
 - **Maven versions.** Versions inherited from parent POMs and BOMs are resolved from the repo's own POMs first, then from Maven Central.
-- **Package-to-package links.** For Maven and Cargo these come from [deps.dev](https://deps.dev). deps.dev has no NuGet dependency data, so for NuGet the collector reads each package's `.nuspec` on nuget.org. Where a dependency has a version range, it uses the lowest version the range allows.
+- **Package-to-package links.** For Maven and Cargo these come from [deps.dev](https://deps.dev). deps.dev has no NuGet dependency data, so for NuGet the collector reads each package's `.nuspec` on nuget.org. It uses only the dependencies listed for the newest target framework in the nuspec (modern .NET over .NET Core, .NET Standard and .NET Framework), so older frameworks' dependencies don't inflate the counts. Where a dependency has a version range, it uses the lowest version the range allows.
 
 Every row in `uses` and `links` has a `source` field that says which of these produced it: `sbom`, `cpm`, `maven`, `project-sdk`, `deps.dev` or `nuget.org`.
 
@@ -82,6 +82,7 @@ The file is gitignored. Run the collector to create it.
 - Public repos only. Private repos are not read.
 - A version shows as `?` when it cannot be found. When only a range is known, the range is kept as a range and is not turned into a version.
 - NuGet versions of transitive dependencies are the lowest version each range allows. They are lower bounds, not the versions a build would resolve.
+- NuGet transitive dependencies follow the newest target framework of each package. A repo that builds for an older framework may pull in packages that aren't shown.
 - Dev and runtime dependencies are not told apart.
 - Dapr runtime versions are not included when they are set in code, Dockerfiles or YAML. Only packages found in dependency manifests are listed.
 - GitHub's SBOM does not say which manifest file a dependency came from, so the viewer cannot show a file path per dependency.
