@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
+import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -186,4 +186,17 @@ test("landscapeTree and reuse rows carry the family, so titles read name, family
   for (const l of leaves) assert.equal(l.family, ix.packages.get(l.id).family ?? null);
   const core = sharedCore(ix, { ecosystems: null, externalLimit: Infinity });
   for (const r of [...core.ours, ...core.external]) assert.equal(r.family, ix.packages.get(r.id).family ?? null);
+});
+
+test("languageGroups: one box per ecosystem in order, packages only, repos left out", () => {
+  const flow = chainFlow(ix, { category: "diagrid" });
+  const groups = languageGroups(flow.nodes, ix);
+  assert.ok(groups.length > 0);
+  const order = ["nuget", "pypi", "npm", "maven", "golang", "cargo"];
+  const seen = groups.map((g) => g.ecosystem);
+  assert.deepEqual(seen, order.filter((e) => seen.includes(e)));
+  const grouped = groups.flatMap((g) => g.ids);
+  assert.deepEqual(grouped.sort(), flow.nodes.filter((n) => n.kind !== "repo").map((n) => n.id).sort());
+  for (const g of groups) for (const id of g.ids) assert.equal(ix.packages.get(id).ecosystem, g.ecosystem);
+  assert.ok(groups.every((g) => g.name && g.ids.length));
 });

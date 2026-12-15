@@ -2,7 +2,7 @@
 // Network and Versions. The sub-view is a URL key (sub); unknown values show the chain.
 // A link from a Diagrid package to a Dapr package follows the version-matched dependency, one hop.
 // "indirect" (URL key) also counts repos that only use a Diagrid package transitively.
-import { chainFlow } from "../insights.js";
+import { chainFlow, languageGroups } from "../insights.js";
 import { format } from "../state.js";
 import { h } from "../dom.js";
 import { chainView } from "./chain.js";
@@ -29,7 +29,8 @@ function networkTab(state, index, body) {
       kind: n.kind === "repo" ? "repo" : "package", ref: n.id, paint: PAINT[n.kind],
     })),
     edges: flow.links.map((l) => ({ source: l.source, target: l.target })),
-    layout: "fcose", index,
+    layout: "grouped", index,
+    groups: languageGroups(flow.nodes, index).map((g) => ({ name: g.name, paint: PAINT.repo, ids: g.ids })),
     ariaLabel: "Repos, the Diagrid packages they use and the Dapr packages those depend on",
     what: "Diagrid network",
     legend: swatchLegend("Node colours", [

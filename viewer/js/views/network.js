@@ -4,7 +4,8 @@
 // Labels are Cytoscape text, never HTML.
 //   nodes     [{ id, label, title, kind: "repo" | "package", ref, paint }]  paint is a CSS colour, e.g. "var(--slot-3)"
 //   edges     [{ source, target, indirect? }]
-//   groups    [{ name, paint, ids }]  CiSE clusters; with fCoSE (or as the CiSE fallback) compound parents
+//   groups    [{ name, paint, ids }]  CiSE clusters; with layout "grouped" (or as the CiSE fallback) compound parents
+//   layout    "cise" | "grouped" | "fcose"
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
 import { colours, hashFor } from "./graph-common.js";
@@ -39,7 +40,7 @@ function style(c) {
       style: {
         shape: "round-rectangle", "background-color": paint, "background-opacity": 0.08,
         "border-style": "dashed", "border-color": paint, "border-width": 1, padding: 12,
-        "text-valign": "top", "text-margin-y": -4, "font-size": 11, "font-weight": "bold",
+        "text-valign": "top", "text-margin-y": -4, "font-size": 18, "font-weight": "bold",
         "min-zoomed-font-size": 0,
       },
     },
@@ -109,9 +110,9 @@ export function networkView(body, state, opts) {
 
   const create = ({ cytoscape, cise }) => {
     const circular = layout === "cise" && cise;
-    // Without CiSE the groups become compound parents, laid out by fCoSE.
-    const parents = layout === "cise" && !cise;
-    if (parents) note.hidden = false;
+    // Groups become compound parents, laid out by fCoSE: always for "grouped", and as the fallback when CiSE is missing.
+    const parents = layout === "grouped" || (layout === "cise" && !cise);
+    if (layout === "cise" && !cise) note.hidden = false;
     const parentOf = new Map();
     if (parents) for (const g of groups) for (const id of g.ids) parentOf.set(id, `group:${g.name}`);
     const els = [

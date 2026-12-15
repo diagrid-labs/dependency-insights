@@ -4,8 +4,8 @@
 //   Diagrid and Dapr chains  chainFlow, diagridFlow
 //   Versions views           versionSpread
 import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
-import { DAPR_FAMILIES } from "./palette.js";
-import { pkgLabel } from "./labels.js";
+import { DAPR_FAMILIES, ECOSYSTEM_ORDER } from "./palette.js";
+import { pkgLabel, ECOSYSTEM_NAMES } from "./labels.js";
 
 const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
 const lower = (s) => s.toLowerCase();
@@ -215,6 +215,19 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
     return { source, target, value };
   }).sort((a, b) => order.get(a.source) - order.get(b.source) || order.get(a.target) - order.get(b.target));
   return { nodes, links };
+}
+
+// One box per language for a network: the package nodes of each ecosystem, in ECOSYSTEM_ORDER.
+// Repos get no box and ecosystems without a name or packages are left out.
+export function languageGroups(nodes, index) {
+  const byEco = new Map();
+  for (const n of nodes) {
+    const eco = index.packages.get(n.id)?.ecosystem;
+    if (!eco || !ECOSYSTEM_NAMES[eco]) continue;
+    if (!byEco.has(eco)) byEco.set(eco, []);
+    byEco.get(eco).push(n.id);
+  }
+  return ECOSYSTEM_ORDER.filter((e) => byEco.has(e)).map((e) => ({ ecosystem: e, name: ECOSYSTEM_NAMES[e], ids: byEco.get(e) }));
 }
 
 export const diagridFlow = (index, opts = {}) => chainFlow(index, { ...opts, category: "diagrid" });
