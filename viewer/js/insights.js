@@ -1,5 +1,5 @@
 // Pure data functions for the Landscape, Repos and Reuse views. No DOM.
-import { ecoAllowed } from "./data.js";
+import { ecoAllowed, dependenciesOf } from "./data.js";
 import { DAPR_FAMILIES } from "./palette.js";
 
 const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
@@ -235,4 +235,44 @@ export function circleData(index, opts = {}) {
       .sort((a, b) => famRank(a.family) - famRank(b.family) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id)),
     lines: uses.map(({ repo, pkg }) => [repo, pkg.id]),
   };
+}
+
+// Sankey data: repos -> Diagrid packages -> Dapr packages. A repo uses a Diagrid package directly, or
+// indirectly too when `indirect`. The Diagrid -> Dapr step is the version-matched one hop of
+// dependenciesOf, so a link is added once per repo that uses the Diagrid package.
+export function diagridFlow(index, { ecosystems = null, indirect = false } = {}) {
+  const allowed = ecoAllowed(ecosystems);
+  const kinds = new Map(); // node id -> kind
+  const linkValues = new Map(); // "source\0target" -> value
+  const bump = (source, target) => {
+    const key = `${source}\0${target}`;
+    linkValues.set(key, (linkValues.get(key) || 0) + 1);
+  };
+  for (const [repo, uses] of index.usesByRepo) {
+    const seen = new Set();
+    for (const u of uses) {
+      if (!indirect && !u.direct) continue;
+      const pkg = index.packages.get(u.package);
+      if (!pkg || pkg.category !== "diagrid" || !allowed(pkg.ecosystem) || seen.has(pkg.id)) continue;
+      seen.add(pkg.id);
+      kinds.set(repo, "repo");
+      kinds.set(pkg.id, "diagrid");
+      bump(repo, pkg.id);
+      for (const dep of dependenciesOf(index, repo, pkg.id, { ecosystems })) {
+        if (dep.category !== "dapr") continue;
+        kinds.set(dep.package, "dapr");
+        bump(pkg.id, dep.package);
+      }
+    }
+  }
+  const labelOf = (id, kind) => (kind === "repo" ? id : index.packages.get(id).name);
+  const rank = { repo: 0, diagrid: 1, dapr: 2 };
+  const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind) }))
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
+  const order = new Map(nodes.map((n, i) => [n.id, i]));
+  const links = [...linkValues].map(([key, value]) => {
+    const [source, target] = key.split("\0");
+    return { source, target, value };
+  }).sort((a, b) => order.get(a.source) - order.get(b.source) || order.get(a.target) - order.get(b.target));
+  return { nodes, links };
 }

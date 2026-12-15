@@ -11,6 +11,7 @@ import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { drawHeatmap } from "./heatmap.js";
 import { h } from "../dom.js";
+import { withChart } from "./with-chart.js";
 
 const SUBS = [["families", "Families"], ["groups", "Repo groups"], ["circle", "Circle"], ["table", "Table"]];
 const REPO_LIST_LIMIT = 40;
@@ -21,22 +22,7 @@ const hashFor = (state, changes) => format({ ...state, ...changes });
 
 // Runs draw(d3) once D3 has loaded and again whenever the box changes width.
 // Returns a dispose function.
-function withD3(box, what, draw) {
-  let disposed = false;
-  let observer = null;
-  loadD3().then((d3) => {
-    if (disposed) return;
-    draw(d3);
-    if (typeof ResizeObserver === "function") {
-      let last = box.clientWidth;
-      observer = new ResizeObserver(() => { if (box.clientWidth !== last) { last = box.clientWidth; draw(d3); } });
-      observer.observe(box);
-    }
-  }).catch((err) => {
-    if (!disposed) box.append(h("p", { class: "notice" }, `Could not load D3 for the ${what}: ${err.message}`));
-  });
-  return () => { disposed = true; observer?.disconnect(); };
-}
+const withD3 = (box, what, draw) => withChart(box, "D3", what, loadD3, draw);
 
 // Repo names for the status line of the hovered chord arc, cut off after a limit.
 function repoNames(repos) {

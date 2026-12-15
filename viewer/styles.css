@@ -348,3 +348,14 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .circle-svg.is-hovering .cl-leaf { opacity: 0.3; }
 .circle-svg.is-hovering .cl-leaf.hot { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .chord-ribbon { transition: none; } }
+.chord.sankey { max-width: 1000px; }
+.sankey-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
+.sk-link { stroke-opacity: 0.4; transition: stroke-opacity 0.15s; }
+.sankey-svg.is-hovering .sk-link { stroke-opacity: 0.06; }
+.sankey-svg .sk-link.hot { stroke-opacity: 0.7; }
+.sk-node { cursor: pointer; }
+.sk-node:focus-visible rect { stroke: var(--text); stroke-width: 2px; }
+.sankey-svg.is-hovering .sk-node { opacity: 0.35; }
+.sankey-svg.is-hovering .sk-node.hot { opacity: 1; }
+.sk-node text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+@media (prefers-reduced-motion: reduce) { .sk-link { transition: none; } }

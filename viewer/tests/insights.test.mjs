@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, repoGroup, familyChord, packageChord, groupChord, circleData } from "../js/insights.js";
+import { landscapeTree, fingerprints, reuseBuckets, sharedCore, repoGroup, familyChord, packageChord, groupChord, circleData, diagridFlow } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -85,4 +85,17 @@ test("circleData", () => {
 });
 test("repoGroup", () => {
   assert.equal(repoGroup({ org: "o2", language: null }), "o2 · other");
+});
+
+test("diagridFlow follows version-matched links one hop", () => {
+  const f = diagridFlow(ix);
+  assert.deepEqual(f.nodes.map((n) => [n.kind, n.id]), [
+    ["repo", "o1/a"], ["diagrid", "pkg:pypi/diagrid"], ["dapr", "pkg:pypi/dapr"], ["dapr", "pkg:pypi/dapr-agents"]]);
+  assert.deepEqual(f.links, [
+    { source: "o1/a", target: "pkg:pypi/diagrid", value: 1 },
+    { source: "pkg:pypi/diagrid", target: "pkg:pypi/dapr", value: 1 },
+    { source: "pkg:pypi/diagrid", target: "pkg:pypi/dapr-agents", value: 1 }]);
+});
+test("diagridFlow empty under an npm-only filter", () => {
+  assert.deepEqual(diagridFlow(ix, { ecosystems: ["npm"] }), { nodes: [], links: [] });
 });
