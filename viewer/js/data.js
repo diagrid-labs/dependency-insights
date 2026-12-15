@@ -36,7 +36,7 @@ export function buildIndex(graph) {
   return { graph, repos, packages, usesByRepo, usesByPkg, usesByRepoPkg, repoLinks, globalLinks, linksTo };
 }
 
-function ecoAllowed(ecosystems) {
+export function ecoAllowed(ecosystems) {
   if (ecosystems == null) return (eco) => !EXCLUDED_BY_DEFAULT.includes(eco);
   const set = new Set(ecosystems);
   return (eco) => set.has(eco);
