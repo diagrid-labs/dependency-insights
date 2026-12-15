@@ -69,7 +69,7 @@ Open `http://localhost:8000/viewer/`. The viewer has ten views:
   - **Circle**: repos on one half, packages on the other and a bundled line per use.
   - **Versions**: one row per package used by two or more repos, with a dot per repo at the version it uses. A hollow dot means the repo is not on the newest version. Repos without a pinned version are in an "unpinned" column.
 - **Diagrid**: how repos use Diagrid packages. Three sub-views:
-  - **Chain** (the default): repos, the Diagrid packages they use, the Dapr packages those depend on, and a "Builds on" column with the external packages the Diagrid packages build on. It shows the 15 most used external packages and folds the rest into "+N more".
+  - **Chain** (the default): repos, the Diagrid packages they use, the Dapr packages those depend on, and a "Builds on" column with the external packages the Diagrid packages build on. It shows the 15 external packages used by the most Diagrid packages and folds the rest into "+N more".
   - **Network**: a force-directed graph of repos, Diagrid packages and Dapr packages.
   - **Versions**: the same version view as in the Dapr tab.
 - **Repos**: one row per repo with a stacked bar of its packages per ecosystem. The scale is shared, so bar length compares repos. A log scale option helps when a few repos are much larger than the rest.
