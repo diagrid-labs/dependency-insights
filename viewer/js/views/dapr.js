@@ -1,6 +1,7 @@
 // Dapr tab. Sub-views:
 //   Chain     repos -> Dapr packages -> the Dapr packages those depend on, filterable by family
-//   Clusters  and Versions, still to come
+//   Clusters  still to come
+//   Versions  how far apart the repos are on each package's versions
 //   Circle    repos on one half, packages on the other, a bundled line per use
 // The sub-view is a URL key (sub); "indirect" adds transitive uses. Unknown sub values show the chain.
 import { loadD3 } from "../d3.js";
@@ -10,6 +11,7 @@ import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { chainView } from "./chain.js";
+import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize } from "../labels.js";
 import { withChart } from "./with-chart.js";
@@ -182,6 +184,7 @@ export function render(view, state, index, root) {
     body);
 
   if (sub === "chain") return chainTab(state, index, body);
+  if (sub === "versions") return versionsView(state, index, body, { category: "dapr" });
   if (sub !== "circle") {
     body.append(h("p", { class: "muted" }, "Coming next"));
     return undefined;

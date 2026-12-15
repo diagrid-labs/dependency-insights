@@ -326,3 +326,20 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .subbar select { font: inherit; }
 .subbar-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; }
 .family-filter { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.9em; }
+
+/* Versions view: one row per package, an ordinal axis of its versions, a dot per repo */
+.vs-family { margin: 1.25rem 0 0.25rem; font-size: 0.95rem; color: var(--muted); }
+.vs-row { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0.25rem 1rem; align-items: start; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.vs-name { overflow-wrap: anywhere; }
+.vs-axis { list-style: none; margin: 0; padding: 0 0 0.25rem; display: grid; grid-template-columns: repeat(var(--vs-n), minmax(3.6rem, 1fr)); gap: 0 0.5rem; overflow-x: auto; }
+.vs-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 0; }
+.vs-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.vs-version { font-size: 0.8em; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: center; }
+.vs-dot { display: inline-block; box-sizing: border-box; width: 12px; height: 12px; margin-right: 0.35rem; border-radius: 50%; border: 2px solid var(--vs-colour); background: var(--vs-colour); vertical-align: middle; }
+.vs-dots .vs-dot { margin-right: 0; }
+.vs-dot.older { background: transparent; }
+.vs-dot:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.legend .vs-dot { vertical-align: -1px; }
+.vs-dapr { --vs-colour: var(--cat-dapr); }
+.vs-diagrid { --vs-colour: var(--cat-diagrid); }
+@media (max-width: 600px) { .vs-row { grid-template-columns: minmax(0, 1fr); } }

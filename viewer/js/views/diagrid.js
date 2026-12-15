@@ -6,6 +6,7 @@ import { chainFlow } from "../insights.js";
 import { format } from "../state.js";
 import { h } from "../dom.js";
 import { chainView } from "./chain.js";
+import { versionsView } from "./versions.js";
 
 const SUBS = [["chain", "Chain"], ["network", "Network"], ["versions", "Versions"]];
 const BUILDS_ON_LIMIT = 15;
@@ -25,6 +26,7 @@ export function render(view, state, index, root) {
   const body = h("div", {});
   root.append(h("h2", {}, "Diagrid"), h("div", { class: "subbar" }, subNav, indirect), body);
 
+  if (sub === "versions") return versionsView(state, index, body, { category: "diagrid" });
   if (sub !== "chain") {
     body.append(h("p", { class: "muted" }, "Coming next"));
     return undefined;

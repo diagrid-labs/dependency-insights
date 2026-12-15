@@ -2,7 +2,8 @@
 //   Overview, Repos, Reuse   landscapeTree, fingerprints, reuseBuckets, sharedCore
 //   Dapr tab                 circleData
 //   Diagrid and Dapr chains  chainFlow, diagridFlow
-import { ecoAllowed, dependenciesOf } from "./data.js";
+//   Versions views           versionSpread
+import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
 import { DAPR_FAMILIES } from "./palette.js";
 
 const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
@@ -210,3 +211,32 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
 }
 
 export const diagridFlow = (index, opts = {}) => chainFlow(index, { ...opts, category: "diagrid" });
+
+// Version spread for the Versions views: one row per package of `category` used by at least
+// `minRepos` distinct repos (direct uses, or indirect too when `indirect`). `versions` holds the
+// distinct versions, unpinned (null) first and then ascending. `dots` has one entry per repo and
+// version; `spec` is the version range when the version is null. Rows sort by repo count, then name.
+export function versionSpread(index, { category, ecosystems = null, indirect = false, minRepos = 2 } = {}) {
+  const allowed = ecoAllowed(ecosystems);
+  const rows = [];
+  for (const pkg of index.packages.values()) {
+    if (pkg.category !== category || !allowed(pkg.ecosystem)) continue;
+    const dots = [];
+    const seen = new Set();
+    for (const u of index.usesByPkg.get(pkg.id) || []) {
+      if (!indirect && !u.direct) continue;
+      const version = u.version ?? null;
+      const key = `${u.repo}\0${version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dots.push({ repo: u.repo, version, spec: version == null ? (u.versionSpec ?? null) : null });
+    }
+    if (new Set(dots.map((d) => d.repo)).size < minRepos) continue;
+    const versions = [...new Set(dots.map((d) => d.version))]
+      .sort((a, b) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : compareVersions(a, b)));
+    dots.sort((a, b) => versions.indexOf(a.version) - versions.indexOf(b.version) || cmp(a.repo, b.repo));
+    rows.push({ id: pkg.id, name: pkg.name, family: pkg.family ?? null, versions, dots });
+  }
+  const repoCount = (r) => new Set(r.dots.map((d) => d.repo)).size;
+  return rows.sort((a, b) => repoCount(b) - repoCount(a) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id));
+}

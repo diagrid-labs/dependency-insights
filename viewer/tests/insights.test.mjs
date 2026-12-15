@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow, chainFlow } from "../js/insights.js";
+import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -151,4 +151,30 @@ test("chainFlow diagrid keeps every Builds-on package under the limit and none a
   assert.equal(all.nodes.filter((n) => n.kind === "external").length, 3);
   assert.equal(all.nodes.some((n) => n.kind === "more"), false);
   assert.equal(chainFlow(buildsOnIx, { category: "diagrid" }).nodes.some((n) => n.kind === "external"), false);
+});
+
+test("versionSpread direct", () => {
+  const v = versionSpread(ix, { category: "dapr" });
+  assert.deepEqual(v.map((r) => [r.name, r.versions]), [["Dapr.Client", ["1.15", "1.16"]]]);
+});
+test("versionSpread with indirect", () => {
+  assert.deepEqual(versionSpread(ix, { category: "dapr", indirect: true }).map((r) => r.name),
+    ["dapr", "dapr-agents", "Dapr.Client"]);
+});
+test("versionSpread puts unpinned uses in their own column", () => {
+  const mini = buildIndex({
+    repos: [{ id: "o/a", org: "o" }, { id: "o/b", org: "o" }],
+    packages: [{ id: "pkg:npm/x", ecosystem: "npm", name: "x", category: "dapr", family: "Dapr JS" }],
+    uses: [
+      { repo: "o/a", package: "pkg:npm/x", version: "1.0", versionSpec: null, direct: true, source: "sbom" },
+      { repo: "o/b", package: "pkg:npm/x", version: null, versionSpec: "^1", direct: true, source: "sbom" },
+    ],
+    links: [],
+  });
+  const [row] = versionSpread(mini, { category: "dapr" });
+  assert.deepEqual(row.versions, [null, "1.0"]);
+  assert.deepEqual(row.dots.find((d) => d.version == null), { repo: "o/b", version: null, spec: "^1" });
+});
+test("versionSpread empty under an npm-only filter", () => {
+  assert.deepEqual(versionSpread(ix, { category: "dapr", ecosystems: ["npm"] }), []);
 });
