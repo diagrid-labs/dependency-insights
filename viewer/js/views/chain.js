@@ -1,0 +1,136 @@
+// Shared Sankey chain for the Diagrid and Dapr tabs: repos on the left, then the packages they use and
+// the packages those build on. Columns follow the node kinds present in the flow, in KIND_ORDER.
+import { loadD3 } from "../d3.js";
+import { loadSankey } from "../sankey.js";
+import { format } from "../state.js";
+import { countLabel } from "../ui.js";
+import { h } from "../dom.js";
+import { clamp, repoLabel, columnLabels, distinctEllipsis } from "../labels.js";
+import { withChart } from "./with-chart.js";
+
+const KIND_COLOUR = {
+  repo: "var(--muted)", diagrid: "var(--cat-diagrid)", dapr: "var(--cat-dapr)",
+  via: "var(--cat-dapr-via)", external: "var(--cat-external)", more: "var(--other)",
+};
+const KIND_NOUN = {
+  repo: "repo", diagrid: "Diagrid package", dapr: "Dapr package", via: "Dapr package it depends on",
+  external: "external package", more: "other external packages",
+};
+const LEGEND_TEXT = {
+  repo: "Repos", diagrid: "Diagrid packages", dapr: "Dapr packages", via: "Dapr dependencies",
+  external: "Builds on", more: "Other external packages",
+};
+// "more" folds into the external column.
+const KIND_ORDER = ["repo", "diagrid", "dapr", "via", "external"];
+const columnKind = (kind) => (kind === "more" ? "external" : kind);
+const NODE_WIDTH = 12;
+const NODE_GAP = 8;
+const ROW_HEIGHT = 20;
+const load = () => Promise.all([loadD3(), loadSankey()]);
+
+// Links reachable from a node in one direction: "sourceLinks" walks to the right, "targetLinks" to the left.
+function pathLinks(node, direction, found = new Set()) {
+  for (const link of node[direction]) {
+    if (found.has(link)) continue;
+    found.add(link);
+    pathLinks(direction === "sourceLinks" ? link.target : link.source, direction, found);
+  }
+  return found;
+}
+
+function drawSankey(libs, figure, flow, state, status, ariaLabel) {
+  const [d3, { sankey, sankeyLinkHorizontal }] = libs;
+  d3.select(figure).selectAll("svg").remove();
+  const present = new Set(flow.nodes.map((n) => columnKind(n.kind)));
+  const columns = KIND_ORDER.filter((k) => present.has(k));
+  // Every node sits in the column of its kind. sankeyJustify would pull a node with no onward link
+  // into the last column.
+  const columnOf = (n) => columns.indexOf(columnKind(n.kind));
+  const width = clamp(figure.clientWidth || 720, 300, 1000);
+  const narrow = width < 520;
+  const side = Math.round(width * (narrow ? 0.27 : 0.2));
+  const margin = { top: 6, bottom: 6, left: side, right: side };
+  const rows = Math.max(...columns.map((k) => flow.nodes.filter((n) => columnKind(n.kind) === k).length));
+  const height = Math.max(240, rows * ROW_HEIGHT);
+  const layout = sankey().nodeId((n) => n.id).nodeAlign(columnOf).nodeWidth(NODE_WIDTH).nodePadding(NODE_GAP)
+    .nodeSort(null).extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]]);
+  const graph = layout({ nodes: flow.nodes.map((n) => ({ ...n })), links: flow.links.map((l) => ({ ...l })) });
+  const colourOf = (n) => KIND_COLOUR[n.kind];
+  const charsFor = (room) => Math.max(6, Math.floor(room / 6.2));
+  // The first column is labelled on the left, the last on the right, the ones between beside their node.
+  const last = columns.length - 1;
+  const labelLeft = (n) => columnOf(n) === 0;
+  // Drawn text only; the full label is in the tooltip. Repos drop their org, and package labels drop the
+  // prefix their column shares, so that narrow labels still differ from each other.
+  const display = new Map();
+  columns.forEach((kind, i) => {
+    const column = graph.nodes.filter((n) => columnKind(n.kind) === kind);
+    const room = i === 0 || i === last ? margin.left - 10 : (width - margin.right - margin.left) / last - NODE_WIDTH - 8;
+    const labels = column.map((n) => n.label);
+    const drawn = kind === "repo" ? distinctEllipsis(labels.map(repoLabel), charsFor(room)) : columnLabels(labels, charsFor(room));
+    drawn.forEach((text, j) => display.set(column[j].id, text));
+  });
+
+  const svg = d3.select(figure).insert("svg", "figcaption")
+    .attr("viewBox", [0, 0, width, height]).attr("class", "sankey-svg")
+    .attr("role", "group").attr("aria-label", ariaLabel);
+  const links = svg.append("g").attr("fill", "none").selectAll("path").data(graph.links).join("path")
+    .attr("class", "sk-link").attr("d", sankeyLinkHorizontal())
+    .attr("stroke-width", (l) => Math.max(1, l.width)).style("stroke", (l) => colourOf(l.source));
+  links.append("title").text((l) => `${l.source.label} → ${l.target.label}: ${countLabel(l.value)}`);
+  const openable = (n) => n.kind !== "more";
+  const nodes = svg.append("g").selectAll("g").data(graph.nodes).join("g").attr("class", "sk-node")
+    .attr("tabindex", 0).attr("role", (n) => (openable(n) ? "link" : "img"))
+    .attr("aria-label", (n) => `${KIND_NOUN[n.kind]} ${n.label}`);
+  nodes.append("rect").attr("x", (n) => n.x0).attr("y", (n) => n.y0).attr("width", (n) => n.x1 - n.x0)
+    .attr("height", (n) => Math.max(1, n.y1 - n.y0)).style("fill", colourOf);
+  nodes.append("title").text((n) => `${n.label} (${KIND_NOUN[n.kind]})`);
+  nodes.append("text").attr("class", "chord-label").attr("dy", "0.35em")
+    .attr("x", (n) => (labelLeft(n) ? n.x0 - 6 : n.x1 + 6))
+    .attr("y", (n) => (n.y0 + n.y1) / 2)
+    .attr("text-anchor", (n) => (labelLeft(n) ? "end" : "start"))
+    .text((n) => display.get(n.id));
+
+  const enter = (event, n) => {
+    const hot = pathLinks(n, "sourceLinks");
+    pathLinks(n, "targetLinks", hot);
+    const ends = new Set([n]);
+    for (const l of hot) { ends.add(l.source); ends.add(l.target); }
+    svg.classed("is-hovering", true);
+    links.classed("hot", (l) => hot.has(l));
+    nodes.classed("hot", (m) => ends.has(m));
+    status.textContent = `${n.label}: ${KIND_NOUN[n.kind]}, ${hot.size} ${hot.size === 1 ? "link" : "links"}`;
+  };
+  const leave = () => {
+    svg.classed("is-hovering", false);
+    links.classed("hot", false);
+    nodes.classed("hot", false);
+    status.textContent = "";
+  };
+  const open = (n) => {
+    if (!openable(n)) return;
+    location.hash = n.kind === "repo"
+      ? format({ view: "repo", repo: n.id, eco: state.eco })
+      : format({ view: "package", pkg: n.kind === "via" ? n.id.slice(4) : n.id, eco: state.eco });
+  };
+  nodes.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, n) => open(n))
+    .on("keydown", (event, n) => { if (event.key === "Enter") open(n); });
+}
+
+// One swatch per node kind drawn.
+function legend(flow) {
+  const kinds = new Set(flow.nodes.map((n) => n.kind));
+  const item = (kind) => h("span", {},
+    h("span", { class: "swatch-fill", style: `background:${KIND_COLOUR[kind]}`, "aria-hidden": "true" }), LEGEND_TEXT[kind]);
+  return h("div", { class: "legend", role: "group", "aria-label": "Column colours" },
+    [...KIND_ORDER, "more"].filter((k) => kinds.has(k)).map(item));
+}
+
+// Appends the chain (intro, figure, status line, legend) to body and returns a dispose function.
+export function chainView(body, flow, state, { intro, ariaLabel, what }) {
+  const figure = h("figure", { class: "chord sankey" },
+    h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Select one to open it."));
+  const status = h("p", { class: "chord-status", "aria-live": "polite" });
+  body.append(h("p", { class: "muted" }, intro), figure, status, legend(flow));
+  return withChart(figure, "D3 and d3-sankey", what, load, (libs) => drawSankey(libs, figure, flow, state, status, ariaLabel));
+}

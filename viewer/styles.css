@@ -1,4 +1,4 @@
-/* Colours are defined once here. Category colours and the two heatmap shades
+/* Colours are defined once here. Category colours and the selected-row shades
    are reused by the other views. No colour encodes age or version. */
 :root {
   color-scheme: light dark;
@@ -12,6 +12,7 @@
 
   --cat-diagrid: #eb6834;
   --cat-dapr: #2a78d6;
+  --cat-dapr-via: #86b6ef;
   --cat-external: #767b85;
 
   --slot-1: #2a78d6;
@@ -24,11 +25,8 @@
   --slot-8: #e34948;
   --other: #767b85;
 
-  --cell-direct: #256abf;
-  --cell-direct-text: #ffffff;
   --cell-indirect: #b7d3f6;
   --cell-indirect-text: #0b0b0b;
-  --cell-empty: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,6 +41,7 @@
 
     --cat-diagrid: #d95926;
     --cat-dapr: #3987e5;
+    --cat-dapr-via: #1c5cab;
     --cat-external: #8d929c;
 
     --slot-1: #3987e5;
@@ -55,8 +54,6 @@
     --slot-8: #e66767;
     --other: #8d929c;
 
-    --cell-direct: #3987e5;
-    --cell-direct-text: #0b0b0b;
     --cell-indirect: #184f95;
     --cell-indirect-text: #f0efec;
   }
@@ -117,34 +114,6 @@ main h3 { margin: 1.25rem 0 0.5rem; font-size: 1.05rem; }
 .top-lists li .n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.88em; color: var(--muted); margin-bottom: 0.5rem; }
-.swatch { display: inline-block; width: 1.4em; height: 0.9em; border: 1px solid var(--border); vertical-align: middle; margin-right: 0.3em; }
-.swatch.direct { background: var(--cell-direct); }
-.swatch.indirect { background: var(--cell-indirect); border-style: dashed; }
-
-.heatmap-wrap {
-  overflow: auto; max-width: 100%; max-height: 75vh;
-  border: 1px solid var(--border); border-radius: 6px;
-}
-table.heatmap { border-collapse: separate; border-spacing: 0; font-size: 0.8rem; }
-.heatmap th, .heatmap td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0.2rem 0.4rem; }
-.heatmap thead th {
-  position: sticky; top: 0; z-index: 2; background: var(--surface);
-  vertical-align: bottom; font-weight: 500;
-}
-.heatmap thead th.col a {
-  writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap;
-  display: inline-block; max-height: 12rem; overflow: hidden; text-overflow: ellipsis;
-}
-.heatmap thead th.col .cat { margin: 0.3em 0 0; }
-.heatmap th.row {
-  position: sticky; left: 0; z-index: 1; background: var(--surface);
-  text-align: left; white-space: nowrap; font-weight: 500;
-}
-.heatmap thead th.corner { left: 0; z-index: 3; text-align: left; color: var(--muted); }
-.heatmap td { white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
-.heatmap td span { display: block; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
-.heatmap td.direct { background: var(--cell-direct); color: var(--cell-direct-text); }
-.heatmap td.indirect { background: var(--cell-indirect); color: var(--cell-indirect-text); font-style: italic; outline: 1px dashed var(--cell-indirect-text); outline-offset: -3px; }
 
 /* Search */
 .filters { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
@@ -332,11 +301,6 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .chord figcaption { font-size: 0.82em; margin-top: 0.4rem; }
 .chord-svg, .circle-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
 .chord-status { min-height: 1.4em; margin: 0.35rem 0 0; font-size: 0.9em; overflow-wrap: anywhere; }
-.chord-arc { stroke: var(--bg); stroke-width: 1px; }
-.chord-arc.clickable { cursor: pointer; }
-.chord-arc:hover, .chord-arc:focus-visible { stroke: var(--text); }
-.chord-ribbon { fill-opacity: 0.55; stroke: var(--bg); stroke-width: 0.5px; transition: fill-opacity 0.15s; }
-.chord-ribbon.dim { fill-opacity: 0.08; }
 .chord-label { font-size: 11px; fill: var(--text); }
 .chord-label .muted { fill: var(--muted); }
 .circle-svg { max-width: 900px; }
@@ -347,7 +311,6 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .cl-leaf:focus-visible circle { stroke: var(--text); stroke-width: 2px; }
 .circle-svg.is-hovering .cl-leaf { opacity: 0.3; }
 .circle-svg.is-hovering .cl-leaf.hot { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .chord-ribbon { transition: none; } }
 .chord.sankey { max-width: 1000px; }
 .sankey-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
 .sk-link { stroke-opacity: 0.4; transition: stroke-opacity 0.15s; }
@@ -359,3 +322,27 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .sankey-svg.is-hovering .sk-node.hot { opacity: 1; }
 .sk-node text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 @media (prefers-reduced-motion: reduce) { .sk-link { transition: none; } }
+
+.subbar select { font: inherit; }
+.subbar-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; }
+.family-filter { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.9em; }
+
+/* Versions view: one row per package, an ordinal axis of its versions, a dot per repo */
+.vs-family { margin: 1.25rem 0 0.25rem; font-size: 0.95rem; color: var(--muted); }
+.vs-row { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0.25rem 1rem; align-items: start; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.vs-name { overflow-wrap: anywhere; }
+.vs-axis { list-style: none; margin: 0; padding: 0 0 0.25rem; display: grid; grid-template-columns: repeat(var(--vs-n), minmax(3.6rem, 1fr)); gap: 0 0.5rem; overflow-x: auto; }
+.vs-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 0; }
+.vs-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.vs-version { font-size: 0.8em; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: center; }
+.vs-dot { display: inline-block; box-sizing: border-box; width: 12px; height: 12px; margin-right: 0.35rem; border-radius: 50%; border: 2px solid var(--vs-colour); background: var(--vs-colour); vertical-align: middle; }
+.vs-dots .vs-dot { margin-right: 0; }
+.vs-dot.older { background: transparent; }
+.vs-dot:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.legend .vs-dot { vertical-align: -1px; }
+.vs-dapr { --vs-colour: var(--cat-dapr); }
+.vs-diagrid { --vs-colour: var(--cat-diagrid); }
+@media (max-width: 600px) { .vs-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Cytoscape network views (Dapr Clusters, Diagrid Network) */
+.net-canvas { width: 100%; height: clamp(360px, 70vh, 800px); border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }

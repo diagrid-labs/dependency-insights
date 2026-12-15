@@ -1,8 +1,9 @@
 // Pure data functions for the views built on the index. No DOM.
 //   Overview, Repos, Reuse   landscapeTree, fingerprints, reuseBuckets, sharedCore
-//   Dapr tab                 familyChord, packageChord, groupChord, circleData (and repoGroup)
-//   Diagrid tab              diagridFlow
-import { ecoAllowed, dependenciesOf } from "./data.js";
+//   Dapr tab                 circleData
+//   Diagrid and Dapr chains  chainFlow, diagridFlow
+//   Versions views           versionSpread
+import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
 import { DAPR_FAMILIES } from "./palette.js";
 
 const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
@@ -104,8 +105,6 @@ export function sharedCore(index, { ecosystems = null, minRepos = 10, externalLi
 
 // ---- Dapr tab ----
 
-export const repoGroup = (repo) => `${repo.org} · ${repo.language ?? "other"}`;
-
 // Uses of Dapr packages (category dapr, non-null family) as [{ repo, pkg }], one per repo and package.
 function daprUses(index, { ecosystems = null, indirect = false } = {}) {
   const allowed = ecoAllowed(ecosystems);
@@ -125,107 +124,6 @@ function daprUses(index, { ecosystems = null, indirect = false } = {}) {
   return out;
 }
 
-// Chord data from repo -> Set(arc key). Arcs sorted by repo count desc, then label.
-function chordOf(arcsByRepo, label) {
-  const repoSets = new Map();
-  for (const [repo, keys] of arcsByRepo) {
-    for (const k of keys) {
-      if (!repoSets.has(k)) repoSets.set(k, []);
-      repoSets.get(k).push(repo);
-    }
-  }
-  const keys = [...repoSets.keys()].sort(
-    (a, b) => repoSets.get(b).length - repoSets.get(a).length || cmp(lower(label(a)), lower(label(b))),
-  );
-  const n = keys.length;
-  const matrix = keys.map(() => new Array(n).fill(0));
-  for (const set of arcsByRepo.values()) {
-    const idx = keys.filter((k) => set.has(k)).map((k) => keys.indexOf(k));
-    if (idx.length === 1) matrix[idx[0]][idx[0]]++;
-    for (const i of idx) for (const j of idx) if (i !== j) matrix[i][j]++;
-  }
-  return {
-    keys,
-    names: keys.map(label),
-    repoCounts: keys.map((k) => repoSets.get(k).length),
-    repos: keys.map((k) => repoSets.get(k).sort()),
-    matrix,
-  };
-}
-
-function groupByRepo(uses, keyOf) {
-  const m = new Map();
-  for (const { repo, pkg } of uses) {
-    if (!m.has(repo)) m.set(repo, new Set());
-    m.get(repo).add(keyOf(pkg));
-  }
-  return m;
-}
-
-export function familyChord(index, opts = {}) {
-  const c = chordOf(groupByRepo(daprUses(index, opts), (p) => p.family), (k) => k);
-  return { names: c.names, repoCounts: c.repoCounts, repos: c.repos, matrix: c.matrix };
-}
-
-export function packageChord(index, family, { maxArcs = 20, ...opts } = {}) {
-  const uses = daprUses(index, opts).filter(({ pkg }) => pkg.family === family);
-  const perPkg = new Map();
-  for (const { repo, pkg } of uses) {
-    if (!perPkg.has(pkg.id)) perPkg.set(pkg.id, new Set());
-    perPkg.get(pkg.id).add(repo);
-  }
-  const ranked = [...perPkg.keys()].sort(
-    (a, b) => perPkg.get(b).size - perPkg.get(a).size
-      || cmp(lower(index.packages.get(a).name), lower(index.packages.get(b).name)),
-  );
-  const kept = new Set(ranked.length > maxArcs ? ranked.slice(0, maxArcs - 1) : ranked);
-  const OTHER = "\0other";
-  const c = chordOf(groupByRepo(uses, (p) => (kept.has(p.id) ? p.id : OTHER)),
-    (k) => (k === OTHER ? "Other" : index.packages.get(k).name));
-  // "Other" always last, whatever its count.
-  const order = c.keys.map((_, i) => i).sort((a, b) => (c.keys[a] === OTHER) - (c.keys[b] === OTHER) || a - b);
-  const pick = (arr) => order.map((i) => arr[i]);
-  return {
-    names: pick(c.names),
-    ids: pick(c.keys).map((k) => (k === OTHER ? null : k)),
-    repoCounts: pick(c.repoCounts),
-    repos: pick(c.repos),
-    matrix: order.map((i) => order.map((j) => c.matrix[i][j])),
-  };
-}
-
-export function groupChord(index, opts = {}) {
-  const uses = daprUses(index, opts);
-  const repoFamilies = groupByRepo(uses, (p) => p.family);
-  const initial = new Map();
-  for (const repo of repoFamilies.keys()) {
-    const g = repoGroup(index.repos.get(repo));
-    if (!initial.has(g)) initial.set(g, []);
-    initial.get(g).push(repo);
-  }
-  const merged = new Map();
-  for (const [name, repos] of initial) {
-    const target = repos.length === 1 ? `${index.repos.get(repos[0]).org} · other` : name;
-    if (!merged.has(target)) merged.set(target, []);
-    merged.get(target).push(...repos);
-  }
-  const groups = [...merged].map(([name, repos]) => ({ name, repos: repos.sort() }))
-    .sort((a, b) => b.repos.length - a.repos.length || cmp(lower(a.name), lower(b.name)));
-  const familyRepos = new Map();
-  for (const [repo, fams] of repoFamilies) {
-    for (const f of fams) familyRepos.set(f, (familyRepos.get(f) || 0) + 1);
-  }
-  const families = [...familyRepos.keys()].sort((a, b) => familyRepos.get(b) - familyRepos.get(a) || cmp(lower(a), lower(b)));
-  const links = [];
-  for (const g of groups) {
-    for (const family of families) {
-      const value = g.repos.filter((r) => repoFamilies.get(r).has(family)).length;
-      if (value > 0) links.push({ group: g.name, family, value });
-    }
-  }
-  return { groups, families, links };
-}
-
 export function circleData(index, opts = {}) {
   const uses = daprUses(index, opts);
   const repoIds = new Set(uses.map((u) => u.repo));
@@ -240,36 +138,68 @@ export function circleData(index, opts = {}) {
   };
 }
 
-// Sankey data: repos -> Diagrid packages -> Dapr packages. A repo uses a Diagrid package directly, or
-// indirectly too when `indirect`. The Diagrid -> Dapr step is the version-matched one hop of
-// dependenciesOf, so a link is added once per repo that uses the Diagrid package.
-export function diagridFlow(index, { ecosystems = null, indirect = false } = {}) {
+// Sankey data for the Diagrid and Dapr chains. A repo uses a middle-column package (of `category`)
+// directly, or indirectly too when `indirect`. Each middle package links on to the packages it depends
+// on at the version the repo uses (one hop of dependenciesOf), so a link is added once per repo.
+//   diagrid  repo -> Diagrid package -> Dapr package, then external packages when buildsOnLimit > 0
+//   dapr     repo -> Dapr package -> the Dapr packages it depends on ("via" nodes, id "via:<pkgId>")
+// `family` keeps only middle packages of that family. The external column keeps the buildsOnLimit
+// packages reached from the most middle packages; the rest fold into one "more:external" node.
+export function chainFlow(index, { category, ecosystems = null, indirect = false, family = null, buildsOnLimit = 0 } = {}) {
   const allowed = ecoAllowed(ecosystems);
+  const daprChain = category === "dapr";
   const kinds = new Map(); // node id -> kind
   const linkValues = new Map(); // "source\0target" -> value
   const bump = (source, target) => {
     const key = `${source}\0${target}`;
     linkValues.set(key, (linkValues.get(key) || 0) + 1);
   };
+  const external = new Map(); // external pkg id -> { middles: Set, counts: Map middle -> repos }
   for (const [repo, uses] of index.usesByRepo) {
     const seen = new Set();
     for (const u of uses) {
       if (!indirect && !u.direct) continue;
       const pkg = index.packages.get(u.package);
-      if (!pkg || pkg.category !== "diagrid" || !allowed(pkg.ecosystem) || seen.has(pkg.id)) continue;
+      if (!pkg || pkg.category !== category || !allowed(pkg.ecosystem) || seen.has(pkg.id)) continue;
+      if (family != null && pkg.family !== family) continue;
       seen.add(pkg.id);
       kinds.set(repo, "repo");
-      kinds.set(pkg.id, "diagrid");
+      kinds.set(pkg.id, category);
       bump(repo, pkg.id);
       for (const dep of dependenciesOf(index, repo, pkg.id, { ecosystems })) {
-        if (dep.category !== "dapr") continue;
-        kinds.set(dep.package, "dapr");
-        bump(pkg.id, dep.package);
+        if (dep.category === "dapr" && dep.package !== pkg.id) {
+          const id = daprChain ? `via:${dep.package}` : dep.package;
+          kinds.set(id, daprChain ? "via" : "dapr");
+          bump(pkg.id, id);
+        } else if (dep.category === "external" && !daprChain && buildsOnLimit > 0) {
+          if (!external.has(dep.package)) external.set(dep.package, { middles: new Set(), counts: new Map() });
+          const e = external.get(dep.package);
+          e.middles.add(pkg.id);
+          e.counts.set(pkg.id, (e.counts.get(pkg.id) || 0) + 1);
+        }
       }
     }
   }
-  const labelOf = (id, kind) => (kind === "repo" ? id : index.packages.get(id).name);
-  const rank = { repo: 0, diagrid: 1, dapr: 2 };
+  const nameOf = (id) => index.packages.get(id).name;
+  const labels = new Map();
+  const ranked = [...external].sort(([a, x], [b, y]) => y.middles.size - x.middles.size || cmp(lower(nameOf(a)), lower(nameOf(b))) || cmp(a, b));
+  ranked.forEach(([id, e], i) => {
+    const target = i < buildsOnLimit ? id : "more:external";
+    kinds.set(target, i < buildsOnLimit ? "external" : "more");
+    for (const [middle, n] of e.counts) {
+      const key = `${middle}\0${target}`;
+      linkValues.set(key, (linkValues.get(key) || 0) + n);
+    }
+  });
+  if (ranked.length > buildsOnLimit) labels.set("more:external", `+${ranked.length - buildsOnLimit} more`);
+
+  const labelOf = (id, kind) => {
+    if (labels.has(id)) return labels.get(id);
+    if (kind === "repo") return id;
+    return nameOf(kind === "via" ? id.slice(4) : id);
+  };
+  const rank = { repo: 0, diagrid: 1, dapr: 1, via: 2, external: 3, more: 4 };
+  if (!daprChain) rank.dapr = 2;
   const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind) }))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
   const order = new Map(nodes.map((n, i) => [n.id, i]));
@@ -278,4 +208,35 @@ export function diagridFlow(index, { ecosystems = null, indirect = false } = {})
     return { source, target, value };
   }).sort((a, b) => order.get(a.source) - order.get(b.source) || order.get(a.target) - order.get(b.target));
   return { nodes, links };
+}
+
+export const diagridFlow = (index, opts = {}) => chainFlow(index, { ...opts, category: "diagrid" });
+
+// Version spread for the Versions views: one row per package of `category` used by at least
+// `minRepos` distinct repos (direct uses, or indirect too when `indirect`). `versions` holds the
+// distinct versions, unpinned (null) first and then ascending. `dots` has one entry per repo and
+// version; `spec` is the version range when the version is null. Rows sort by repo count, then name.
+export function versionSpread(index, { category, ecosystems = null, indirect = false, minRepos = 2 } = {}) {
+  const allowed = ecoAllowed(ecosystems);
+  const rows = [];
+  for (const pkg of index.packages.values()) {
+    if (pkg.category !== category || !allowed(pkg.ecosystem)) continue;
+    const dots = [];
+    const seen = new Set();
+    for (const u of index.usesByPkg.get(pkg.id) || []) {
+      if (!indirect && !u.direct) continue;
+      const version = u.version ?? null;
+      const key = `${u.repo}\0${version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dots.push({ repo: u.repo, version, spec: version == null ? (u.versionSpec ?? null) : null });
+    }
+    if (new Set(dots.map((d) => d.repo)).size < minRepos) continue;
+    const versions = [...new Set(dots.map((d) => d.version))]
+      .sort((a, b) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : compareVersions(a, b)));
+    dots.sort((a, b) => versions.indexOf(a.version) - versions.indexOf(b.version) || cmp(a.repo, b.repo));
+    rows.push({ id: pkg.id, name: pkg.name, family: pkg.family ?? null, versions, dots });
+  }
+  const repoCount = (r) => new Set(r.dots.map((d) => d.repo)).size;
+  return rows.sort((a, b) => repoCount(b) - repoCount(a) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id));
 }

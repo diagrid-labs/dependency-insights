@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  buildIndex, dependenciesOf, usersOf, pathTo, search, exportUrls, totals, topPackages, loadGraph, heatmap,
+  buildIndex, dependenciesOf, usersOf, pathTo, search, exportUrls, totals, topPackages, loadGraph,
 } from "../js/data.js";
 
 const graph = JSON.parse(readFileSync(new URL("./fixtures/graph.json", import.meta.url), "utf8"));
@@ -194,39 +194,6 @@ test("versions sort numerically per segment, null last", () => {
   assert.deepEqual(usersOf(buildIndex(g), "p:a")[0].versions, ["1.2", "1.9.0", "1.9.0-rc1", "1.10.0", null]);
 });
 
-test("heatmap rows are repos using Diagrid or Dapr packages, columns those used by two or more repos", async () => {
-  const { heatmap } = await import("../js/data.js");
-  const h = heatmap(idx);
-  assert.deepEqual(h.rows, ["org/a", "org/b", "org/c", "org/d"]);
-  assert.deepEqual(h.cols.map((c) => c.package), ["pkg:pypi/dapr-ext-workflow", "pkg:pypi/dapr"]);
-  assert.deepEqual(h.cols.map((c) => c.repoCount), [4, 2]);
-  assert.deepEqual(h.cells.get("org/a\0pkg:pypi/dapr-ext-workflow"), { versions: ["1.14.0"], direct: false });
-  assert.deepEqual(h.cells.get("org/b\0pkg:pypi/dapr-ext-workflow"), { versions: ["1.13.0"], direct: true });
-  assert.equal(h.cells.has("org/a\0pkg:pypi/dapr"), false);
-});
-
-test("heatmap leaves out repos with no cell in a shown column", async () => {
-  const { heatmap } = await import("../js/data.js");
-  const g = structuredClone(graph);
-  g.repos.push({ id: "org/solo", org: "org", url: "https://github.com/org/solo", language: null, ref: "main", sha: null, status: "ok" });
-  g.packages.push({ id: "pkg:pypi/diagrid-solo", ecosystem: "pypi", name: "diagrid-solo", category: "diagrid" });
-  g.uses.push({ repo: "org/solo", package: "pkg:pypi/diagrid-solo", version: "1.0.0", versionSpec: null, direct: true, source: "sbom" });
-  const solo = buildIndex(g);
-  assert.equal(heatmap(solo).rows.includes("org/solo"), false);
-  assert.deepEqual(heatmap(solo).rows, ["org/a", "org/b", "org/c", "org/d"]);
-  assert.equal(heatmap(solo, { minRepos: 1 }).rows.includes("org/solo"), true);
-  assert.deepEqual(heatmap(idx, { ecosystems: ["nuget"] }).rows, []);
-});
-
-test("heatmap honours minRepos and the ecosystem filter", async () => {
-  const { heatmap } = await import("../js/data.js");
-  assert.deepEqual(heatmap(idx, { minRepos: 1 }).cols.map((c) => c.package).sort(),
-    ["pkg:nuget/dapr.workflow", "pkg:pypi/dapr", "pkg:pypi/dapr-ext-workflow", "pkg:pypi/diagrid"]);
-  const nuget = heatmap(idx, { ecosystems: ["nuget"], minRepos: 1 });
-  assert.deepEqual(nuget.rows, ["org/a"]);
-  assert.deepEqual(nuget.cols.map((c) => c.package), ["pkg:nuget/dapr.workflow"]);
-});
-
 test("ecosystemsOf lists every ecosystem, sorted", async () => {
   const { ecosystemsOf } = await import("../js/data.js");
   assert.deepEqual(ecosystemsOf(idx), ["githubactions", "npm", "nuget", "pypi"]);
@@ -307,11 +274,4 @@ test("viaOf names linking packages even when the repo also uses the package dire
   const { viaOf } = await import("../js/data.js");
   assert.deepEqual(viaOf(idx, "org/a", "pkg:pypi/dapr-ext-workflow"), ["pkg:pypi/diagrid"]);
   assert.deepEqual(viaOf(idx, "org/b", "pkg:pypi/dapr-ext-workflow"), []);
-});
-
-test("heatmap directOnly drops indirect-only users", () => {
-  const ix = buildIndex(JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8")));
-  const rowsOf = (h) => [...h.cells.keys()].filter((k) => k.endsWith("\0pkg:pypi/dapr")).map((k) => k.split("\0")[0]).sort();
-  assert.deepEqual(rowsOf(heatmap(ix, { minRepos: 1, directOnly: true })), ["o1/c"]);
-  assert.deepEqual(rowsOf(heatmap(ix, { minRepos: 1 })), ["o1/a", "o1/c"]);
 });

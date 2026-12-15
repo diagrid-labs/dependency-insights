@@ -20,24 +20,6 @@ export function distinctEllipsis(labels, max) {
 export const repoLabel = (id) => id.slice(id.indexOf("/") + 1);
 
 
-// Repo group names ("org · language") as drawn on a narrow chart: just the part after " · ". Where two groups
-// share that part, the org stays, minus the start all the orgs in that clash have in common ("labs · other").
-export function narrowGroupNames(names) {
-  const split = names.map((n) => {
-    const i = n.indexOf(" · ");
-    return i < 0 ? { org: null, rest: n } : { org: n.slice(0, i), rest: n.slice(i + 3) };
-  });
-  const clashes = (s) => s.org != null && split.filter((o) => o.rest === s.rest).length > 1;
-  const orgs = [...new Set(split.filter(clashes).map((s) => s.org))];
-  let start = 0;
-  while (orgs.length > 1 && orgs.every((o) => start < o.length && o[start] === orgs[0][start])) start++;
-  return split.map((s) => {
-    if (!clashes(s)) return s.rest;
-    const tail = s.org.slice(start).replace(/^[-_./ ]+/, "");
-    return `${tail || s.org} · ${s.rest}`;
-  });
-}
-
 const SEPARATOR = /[-_./ ]/;
 
 // The longest prefix shared by every label, cut back to just after a separator ("" when none).
