@@ -271,3 +271,54 @@ ol.chain li + li::before { content: "›"; margin: 0 0.45rem; color: var(--muted
 .shape-icon { width: 16px; height: 16px; }
 .graph-canvas { height: 70vh; min-height: 420px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }
 .graph-status { min-height: 1.4em; margin: 0.35rem 0 0; font-size: 0.9em; overflow-wrap: anywhere; }
+
+/* Landscape (Overview) */
+.landscape { margin: 0; max-width: 800px; }
+.ls-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
+.ls-bg { fill: transparent; cursor: zoom-out; }
+.ls-eco { fill: transparent; stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.ls-cat { fill: transparent; stroke: var(--border); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; cursor: pointer; }
+.ls-pkg { stroke: var(--bg); stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.ls-pkg:hover { stroke: var(--text); }
+.ls-pkg-diagrid { fill: var(--cat-diagrid); }
+.ls-pkg-dapr { fill: var(--cat-dapr); }
+.ls-pkg-external { fill: var(--cat-external); }
+.ls-label { text-anchor: middle; fill: var(--text); pointer-events: none; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.ls-label-eco { font-weight: 600; }
+.landscape figcaption { font-size: 0.82em; margin-top: 0.4rem; }
+.ring { display: inline-block; width: 0.8em; height: 0.8em; border: 2px solid; border-radius: 50%; margin-right: 0.35em; vertical-align: baseline; }
+.swatch-fill { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: 0.35em; vertical-align: baseline; }
+
+/* Repos */
+.fp-list { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.fp-row {
+  display: grid; grid-template-columns: minmax(10rem, 22rem) minmax(8rem, 1fr) 3rem 2.5rem;
+  gap: 0.5rem; align-items: center; padding: 0.2rem 0; border-top: 1px solid var(--border);
+}
+.fp-repo { overflow-wrap: anywhere; font-size: 0.9em; }
+.fp-bar { min-width: 0; line-height: 0; }
+.fp-bar svg { display: block; }
+.fp-total { text-align: right; font-variant-numeric: tabular-nums; }
+.fp-marks { display: flex; gap: 0.3rem; }
+.fp-marks .cat { margin-right: 0; width: 0.9em; height: 0.9em; }
+
+/* Reuse */
+.reuse { margin: 0; max-width: 720px; }
+.reuse-svg { display: block; width: 100%; height: auto; font-family: system-ui, sans-serif; }
+.reuse-bar { fill: var(--link); cursor: pointer; }
+.reuse-bar:hover { opacity: 0.8; }
+.reuse-bar.selected { stroke: var(--text); stroke-width: 2px; }
+.reuse-count, .reuse-axis { fill: var(--text); font-size: 12px; }
+.reuse-axis { fill: var(--muted); }
+ul.pkg-list { list-style: none; margin: 0.25rem 0 0.75rem; padding: 0; max-width: 40rem; }
+.pkg-list li { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.15rem 0; border-bottom: 1px solid var(--border); }
+.pkg-list li a { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pkg-list .eco { font-size: 0.82em; }
+.pkg-list .n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
+
+@media (max-width: 600px) {
+  .fp-row { grid-template-columns: minmax(0, 1fr) 2.5rem 2.5rem; }
+  .fp-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+.top-lists li a { min-width: 0; overflow-wrap: anywhere; }
