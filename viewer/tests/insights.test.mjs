@@ -225,3 +225,31 @@ test("familyFlow nodes carry direct package and repo counts", () => {
   assert.deepEqual([n("org:o1").packages, n("org:o1").repos], [undefined, 3]);
   assert.equal(n("family:Diagrid Python").ecosystem, "pypi");
 });
+
+test("familyFlow explains a Dapr family reached only through a Diagrid package", () => {
+  const pkg = (eco, name, category, family) => ({ id: `pkg:${eco}/${name}`, ecosystem: eco, name, category, family });
+  const use = (repo, p, direct) => ({ repo, package: p, version: "1.0", versionSpec: null, direct, source: "sbom" });
+  const only = buildIndex({
+    generatedAt: "2026-12-15T00:00:00Z",
+    orgs: ["o1"],
+    repos: [{ id: "o1/a", org: "o1", url: "https://github.com/o1/a", language: "Python", ref: "main", sha: "a", status: "ok" }],
+    packages: [pkg("pypi", "diagrid", "diagrid", "Diagrid Python"), pkg("pypi", "dapr-agents", "dapr", "Dapr Agents")],
+    uses: [use("o1/a", "pkg:pypi/diagrid", true), use("o1/a", "pkg:pypi/dapr-agents", false)],
+    links: [{ repo: null, from: "pkg:pypi/diagrid", fromVersion: "1.0", to: "pkg:pypi/dapr-agents", toVersion: "1.0", source: "deps.dev" }],
+  });
+  const f = familyFlow(only);
+  const node = f.nodes.find((x) => x.id === "family:Dapr Agents");
+  assert.equal(node.kind, "dapr");
+  assert.equal(node.title, "Dapr Agents · used only through Diagrid packages");
+  assert.equal(f.links.some((l) => l.target === node.id && l.source.startsWith("org:")), false);
+  assert.equal(f.links.find((l) => l.target === node.id)?.value, 1);
+  assert.equal(f.nodes.find((x) => x.id === "family:Diagrid Python").title, "Diagrid Python · 1 package · 1 repo");
+});
+test("familyFlow skips the org node and link for a repo without an org", () => {
+  const raw = JSON.parse(JSON.stringify(fixture));
+  for (const r of raw.repos) if (r.id === "o1/b") r.org = null;
+  const f = familyFlow(buildIndex(raw));
+  assert.equal(f.nodes.some((n) => n.id.includes("undefined") || n.id.includes("null")), false);
+  assert.equal(f.nodes.find((n) => n.id === "org:o1").repos, 2);
+  assert.equal(f.nodes.find((n) => n.id === "family:Dapr .NET").repos, 2);
+});

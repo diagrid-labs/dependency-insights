@@ -33,12 +33,6 @@ function topList(state, index, category) {
       : h("p", { class: "muted" }, "None in the selected ecosystems."));
 }
 
-const packages = (n) => countLabel(n, "package", "packages");
-
-function nodeTitle(n) {
-  return n.kind === "org" ? `${n.label} · ${countLabel(n.repos)}` : `${n.label} · ${packages(n.packages)} · ${countLabel(n.repos)}`;
-}
-
 // Orgs -> Diagrid families -> Dapr families, counted in repos. Returns a dispose function (or undefined when
 // there is nothing to draw). `onCount(n)` gets the number of nodes a find lights.
 function familyFlowView(body, state, index, onCount) {
@@ -49,8 +43,7 @@ function familyFlowView(body, state, index, onCount) {
     section.append(h("p", { class: "muted" }, "No Dapr or Diagrid packages in the selected ecosystems."));
     return undefined;
   }
-  const titled = { nodes: flow.nodes.map((n) => ({ ...n, title: nodeTitle(n) })), links: flow.links };
-  return chainView(section, titled, state, index, {
+  return chainView(section, flow, state, index, {
     intro: "Which families build on which, counted in repos.",
     ariaLabel: "Orgs, the Diagrid package families their repos use and the Dapr package families those build on",
     what: "family flow",
