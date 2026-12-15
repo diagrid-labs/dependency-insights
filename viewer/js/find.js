@@ -41,3 +41,24 @@ export function reportMatches(n) {
   const el = document.getElementById("find-status");
   if (el) el.textContent = countText(n);
 }
+
+// The drawn nodes ({ id, kind, ref }) that the matches name: a repo node by its repo id, a package node
+// by its package id. Null when there is no find, so a view can tell "no find" from "no matches".
+export function drawnFindSet(matches, nodes) {
+  if (!matches) return null;
+  const out = new Set();
+  for (const n of nodes) {
+    if ((n.kind === "repo" && matches.repos.has(n.ref)) || (n.kind === "package" && matches.packages.has(n.ref))) out.add(n.id);
+  }
+  return out;
+}
+
+// The ids in `ids` plus every node joined to one of them by an edge ({ from, to }): what a hover lights.
+export function closedNeighbourhood(ids, edges) {
+  const out = new Set(ids);
+  for (const e of edges) {
+    if (ids.has(e.from)) out.add(e.to);
+    if (ids.has(e.to)) out.add(e.from);
+  }
+  return out;
+}

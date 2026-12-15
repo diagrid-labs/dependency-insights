@@ -5,6 +5,7 @@
 import { format } from "../state.js";
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
+import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { colours, fillOf, hashFor, legend, nodePkgLabel, shapeOf, sharedFocus, startOf, startPickers } from "./graph-common.js";
 
 const DOUBLE_CLICK_MS = 250;
@@ -45,6 +46,7 @@ function style(c) {
       },
     },
     { selector: "edge[?indirect]", style: { "line-style": "dashed" } },
+    { selector: ".faded", style: { opacity: 0.12, "text-opacity": 0.2 } },
   ];
 }
 
@@ -123,9 +125,28 @@ export function render(view, state, index, root) {
       nodeDimensionsIncludeLabels: true, idealEdgeLength: 70, nodeRepulsion: 6000,
     });
     layout.run();
+    applyFind();
   };
 
   const nodeById = (id) => focus.nodes().find((n) => n.id === id);
+
+  // One fade for hover and find: everything but the closed neighbourhood of `ids` fades; null fades nothing.
+  const light = (ids) => {
+    if (!cy) return;
+    cy.batch(() => {
+      if (!ids || !ids.size) { cy.elements().removeClass("faded"); return; }
+      cy.elements().addClass("faded");
+      for (const id of ids) cy.getElementById(id).closedNeighborhood().removeClass("faded");
+    });
+  };
+  let findText = state.find;
+  let findSet = null;
+  const applyFind = () => {
+    findSet = drawnFindSet(findMatches(index, findText, { ecosystems: state.eco }), focus.nodes());
+    reportMatches(findSet ? findSet.size : null);
+    light(findSet);
+  };
+  const offFind = onFind((text) => { findText = text; applyFind(); });
 
   loadCytoscape().then(({ cytoscape }) => {
     if (disposed) return;
@@ -159,8 +180,9 @@ export function render(view, state, index, root) {
     cy.on("mouseover", "node", (evt) => {
       const node = nodeById(evt.target.id());
       if (node) status.textContent = describe(node, index);
+      light(new Set([evt.target.id()]));
     });
-    cy.on("mouseout", "node", () => { status.textContent = " "; });
+    cy.on("mouseout", "node", () => { status.textContent = " "; light(findSet); });
     reset.addEventListener("click", () => {
       for (const t of tapTimers.values()) clearTimeout(t);
       tapTimers.clear();
@@ -175,6 +197,7 @@ export function render(view, state, index, root) {
 
   return () => {
     disposed = true;
+    offFind();
     for (const t of tapTimers.values()) clearTimeout(t);
     tapTimers.clear();
     if (layout) layout.stop();

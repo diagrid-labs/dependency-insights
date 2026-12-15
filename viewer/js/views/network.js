@@ -8,6 +8,7 @@
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
 import { colours, hashFor } from "./graph-common.js";
+import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { withChart } from "./with-chart.js";
 
 const DOUBLE_CLICK_MS = 350;
@@ -65,7 +66,7 @@ function style(c) {
 }
 
 export function networkView(body, state, opts) {
-  const { nodes, edges, layout, groups = [], ariaLabel, what, legend } = opts;
+  const { nodes, edges, layout, groups = [], ariaLabel, what, legend, index } = opts;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const status = h("p", { class: "graph-status muted", "aria-live": "polite" }, " ");
   const box = h("div", { class: "net-canvas", role: "img", "aria-label": ariaLabel });
@@ -82,6 +83,28 @@ export function networkView(body, state, opts) {
   let last = { id: null, at: 0 };
   const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   const restyle = () => { if (cy) cy.style(style(colours())); };
+
+  // One fade for hover and find: everything but the closed neighbourhood of `ids` fades; null fades nothing.
+  // Rings and group boxes never fade.
+  const light = (ids) => {
+    if (!cy) return;
+    cy.batch(() => {
+      const fadable = cy.elements().not("[?ring]").not("[?group]");
+      if (!ids || !ids.size) { fadable.removeClass("faded"); return; }
+      fadable.addClass("faded");
+      for (const id of ids) cy.getElementById(id).closedNeighborhood().removeClass("faded");
+    });
+  };
+  let findText = state.find;
+  let findSet = null;
+  const applyFind = () => {
+    findSet = drawnFindSet(index ? findMatches(index, findText, { ecosystems: state.eco }) : null, nodes);
+    reportMatches(findSet ? findSet.size : null);
+    light(findSet);
+  };
+  const offFind = onFind((text) => { findText = text; applyFind(); });
+  applyFind();
+  applyFind();
   scheme?.addEventListener("change", restyle);
 
   const create = ({ cytoscape, cise }) => {
@@ -124,13 +147,13 @@ export function networkView(body, state, opts) {
     } else {
       run({ name: "fcose", randomize: true, idealEdgeLength: 70, nodeRepulsion: 6000 });
     }
+    applyFind();
     cy.on("mouseover", "node[!group]", (evt) => {
       const node = evt.target;
-      cy.elements().not("[?ring]").addClass("faded");
-      node.closedNeighborhood().removeClass("faded");
+      light(new Set([node.id()]));
       status.textContent = byId.get(node.id())?.title ?? " ";
     });
-    cy.on("mouseout", "node[!group]", () => { cy.elements().removeClass("faded"); status.textContent = " "; });
+    cy.on("mouseout", "node[!group]", () => { light(findSet); status.textContent = " "; });
     // Cytoscape's dbltap also fires for quick taps on two different nodes, so it is told apart here.
     cy.on("tap", "node[!group]", (evt) => {
       const id = evt.target.id();
@@ -153,6 +176,7 @@ export function networkView(body, state, opts) {
   return () => {
     disposed = true;
     stop();
+    offFind();
     scheme?.removeEventListener("change", restyle);
     if (cy) cy.destroy();
     cy = null;

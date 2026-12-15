@@ -29,7 +29,7 @@ function networkTab(state, index, body) {
       kind: n.kind === "repo" ? "repo" : "package", ref: n.id, paint: PAINT[n.kind],
     })),
     edges: flow.links.map((l) => ({ source: l.source, target: l.target })),
-    layout: "fcose",
+    layout: "fcose", index,
     ariaLabel: "Repos, the Diagrid packages they use and the Dapr packages those depend on",
     what: "Diagrid network",
     legend: swatchLegend("Node colours", [

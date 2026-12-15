@@ -148,7 +148,7 @@ function clustersView(state, index, body, opts) {
   body.append(h("p", { class: "muted" },
     "Each Dapr package family sits on its own circle. Repos are placed between the families they use. A line joins a repo to a package it uses."));
   return networkView(body, state, {
-    nodes, groups, layout: "cise",
+    nodes, groups, layout: "cise", index,
     edges: data.lines.map(([source, target]) => ({ source, target })),
     ariaLabel: "Repos and the Dapr packages they use, with each package family on its own circle",
     what: "Dapr clusters",
