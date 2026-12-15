@@ -6,7 +6,7 @@ test("state round-trips", () => {
   const s = {
     view: "search", repo: "org/a", pkg: "pkg:maven/com.x:y", q: "Dapr & co=1,#", eco: ["npm", "pypi"],
     cat: ["dapr"], direct: true, path: ["pkg:pypi/diagrid", "pkg:pypi/dapr"],
-    sub: "table", indirect: true, log: true,
+    sub: "table", family: "Dapr .NET", indirect: true, log: true,
   };
   assert.deepEqual(parse(format(s)), s);
 });
@@ -14,7 +14,7 @@ test("state round-trips", () => {
 test("state round-trips defaults and empty arrays", () => {
   const d = parse("");
   assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-    sub: null, indirect: false, log: false });
+    sub: null, family: null, indirect: false, log: false });
   assert.deepEqual(parse(format(d)), d);
   const e = { ...d, eco: [], cat: [] };
   assert.deepEqual(parse(format(e)), e);
@@ -41,10 +41,9 @@ test("state carries sub, indirect and log", () => {
   assert.deepEqual(parse(format(s)), s);
 });
 
-test("old hashes with a family key parse without it", () => {
-  const s = parse("#view=dapr&sub=groups&family=Dapr%20.NET&indirect=1");
-  assert.equal("family" in s, false);
-  assert.equal(s.sub, "groups");
-  assert.equal(s.indirect, true);
-  assert.equal(format(s), "#view=dapr&sub=groups&indirect=1");
+test("state carries family", () => {
+  assert.equal(parse("#view=dapr&family=Dapr%20.NET").family, "Dapr .NET");
+  assert.equal(format({ view: "dapr", family: "Dapr .NET" }), "#view=dapr&family=Dapr%20.NET");
+  assert.equal(format({ view: "dapr", family: null }), "#view=dapr");
+  assert.equal(parse("#view=dapr").family, null);
 });

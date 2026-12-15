@@ -1,18 +1,20 @@
-// Dapr tab: two views of how repos use Dapr packages, grouped by package family.
-//   Circle  repos on one half, packages on the other, a bundled line per use
-//   Table   the repo x package heatmap
-// The sub-view is a URL key (sub); "indirect" adds transitive uses. Unknown sub values show the circle.
+// Dapr tab. Sub-views:
+//   Chain     repos -> Dapr packages -> the Dapr packages those depend on, filterable by family
+//   Clusters  and Versions, still to come
+//   Circle    repos on one half, packages on the other, a bundled line per use
+// The sub-view is a URL key (sub); "indirect" adds transitive uses. Unknown sub values show the chain.
 import { loadD3 } from "../d3.js";
-import { circleData } from "../insights.js";
+import { circleData, chainFlow } from "../insights.js";
+import { ecoAllowed } from "../data.js";
 import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
-import { drawHeatmap } from "./heatmap.js";
+import { chainView } from "./chain.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize } from "../labels.js";
 import { withChart } from "./with-chart.js";
 
-const SUBS = [["circle", "Circle"], ["table", "Table"]];
+const SUBS = [["chain", "Chain"], ["clusters", "Clusters"], ["circle", "Circle"], ["versions", "Versions"]];
 const familyColour = (name) => colourVar(slotFor(name, DAPR_FAMILIES, DAPR_FAMILY_SLOTS));
 const hashFor = (state, changes) => format({ ...state, ...changes });
 
@@ -124,31 +126,49 @@ function circleView(state, index, body, opts) {
   return withD3(box.figure, "circle", (d3) => drawCircle(d3, box.figure, data, state, box.status));
 }
 
-// ---- Table ----
+// ---- Chain ----
 
-function tableView(state, index, body) {
-  const catLabel = (cat, text) => h("span", {}, h("span", { class: `cat cat-${cat}`, "aria-hidden": "true" }), text);
-  const heat = h("div", {});
-  body.append(
-    h("p", { class: "muted" },
-      "Columns: Diagrid and Dapr packages used by two or more repos. Rows: repos that use at least one of them. "
-      + "Select a repo or a package name to open it."),
-    h("div", { class: "legend" },
-      h("span", {}, h("span", { class: "swatch direct" }), "direct dependency"),
-      state.indirect ? h("span", {}, h("span", { class: "swatch indirect" }), "indirect dependency (lighter, italic, dashed border)") : null,
-      h("span", {}, h("code", {}, "?"), " version not resolved"),
-      catLabel("diagrid", "Diagrid"), catLabel("dapr", "Dapr")),
-    heat);
-  return drawHeatmap(heat, state, index, { directOnly: !state.indirect });
+// Families of the Dapr packages in the selected ecosystems: the known ones in their fixed order, then the rest.
+function familiesPresent(index, ecosystems, current) {
+  const allowed = ecoAllowed(ecosystems);
+  const present = new Set([...index.packages.values()]
+    .filter((p) => p.category === "dapr" && p.family && allowed(p.ecosystem)).map((p) => p.family));
+  if (current) present.add(current);
+  return [...DAPR_FAMILIES.filter((f) => present.has(f)), ...[...present].filter((f) => !DAPR_FAMILIES.includes(f)).sort()];
+}
+
+function familyFilter(state, index) {
+  const families = familiesPresent(index, state.eco, state.family);
+  if (!families.length) return null;
+  return h("label", { class: "family-filter" }, "Family",
+    h("select", { onchange: (e) => { location.hash = hashFor(state, { family: e.target.value || null }); } },
+      h("option", { value: "", selected: state.family == null }, "All families"),
+      families.map((f) => h("option", { value: f, selected: f === state.family }, f))));
+}
+
+function chainTab(state, index, body) {
+  const flow = chainFlow(index, { category: "dapr", ecosystems: state.eco, indirect: state.indirect, family: state.family });
+  if (!flow.nodes.length) {
+    body.append(emptyState(state.family
+      ? `No repo uses a ${state.family} package in the selected ecosystems.`
+      : "No repo uses a Dapr package in the selected ecosystems."));
+    return undefined;
+  }
+  return chainView(body, flow, state, {
+    intro: "Repos on the left, the Dapr packages they use in the middle, and the Dapr packages those depend on, "
+      + "at the version the repo uses, on the right.",
+    ariaLabel: "Repos, the Dapr packages they use and the Dapr packages those depend on",
+    what: "Dapr chain",
+  });
 }
 
 export function render(view, state, index, root) {
-  const sub = state.sub === "table" ? "table" : "circle";
+  const sub = SUBS.some(([key]) => key === state.sub) ? state.sub : "chain";
   const opts = { ecosystems: state.eco, indirect: state.indirect };
 
   const subNav = h("nav", { class: "subnav", "aria-label": "Dapr views" },
     SUBS.map(([key, label]) => h("a", {
-      href: hashFor(state, { view: "dapr", sub: key === "circle" ? null : key }),
+      href: hashFor(state, { view: "dapr", sub: key === "chain" ? null : key }),
       "aria-current": key === sub ? "page" : null,
     }, label)));
   const indirect = h("label", { class: "check" },
@@ -157,9 +177,15 @@ export function render(view, state, index, root) {
       onchange: (e) => { location.hash = hashFor(state, { indirect: e.target.checked }); },
     }), "Include indirect uses");
   const body = h("div", {});
-  root.append(h("h2", {}, "Dapr"), h("div", { class: "subbar" }, subNav, indirect), body);
+  root.append(h("h2", {}, "Dapr"),
+    h("div", { class: "subbar" }, subNav, h("span", { class: "subbar-tools" }, sub === "chain" ? familyFilter(state, index) : null, indirect)),
+    body);
 
-  if (sub === "table") return tableView(state, index, body);
+  if (sub === "chain") return chainTab(state, index, body);
+  if (sub !== "circle") {
+    body.append(h("p", { class: "muted" }, "Coming next"));
+    return undefined;
+  }
 
   // The circle needs package families, which older data files do not have.
   if (!circleData(index, opts).packages.length) {

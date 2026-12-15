@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow } from "../js/insights.js";
+import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, diagridFlow, chainFlow } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -100,4 +100,55 @@ test("diagridFlow adds repos that use a Diagrid package indirectly only when ask
 
 test("diagridFlow with indirect on the plain fixture", () => {
   assert.deepEqual(diagridFlow(ix, { indirect: true }), diagridFlow(ix));
+});
+
+// ---- chainFlow ----
+
+test("chainFlow dapr gives via nodes their own id", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  assert.deepEqual(f.nodes.map((n) => [n.kind, n.id]), [
+    ["repo", "o1/b"], ["repo", "o1/c"], ["repo", "o2/e"],
+    ["dapr", "pkg:pypi/dapr"], ["dapr", "pkg:pypi/dapr-agents"], ["dapr", "pkg:nuget/dapr.client"],
+    ["via", "via:pkg:nuget/dapr.common"]]);
+  assert.deepEqual(f.links.find((l) => l.target === "via:pkg:nuget/dapr.common"),
+    { source: "pkg:nuget/dapr.client", target: "via:pkg:nuget/dapr.common", value: 1 });
+  assert.equal(f.nodes.find((n) => n.kind === "via").label, "Dapr.Common");
+});
+test("chainFlow dapr family filter", () => {
+  assert.deepEqual(chainFlow(ix, { category: "dapr", family: "Dapr Python" }).nodes.map((n) => n.id),
+    ["o1/c", "pkg:pypi/dapr"]);
+});
+test("chainFlow empty under an npm-only filter", () => {
+  assert.deepEqual(chainFlow(ix, { category: "dapr", ecosystems: ["npm"] }), { nodes: [], links: [] });
+});
+test("chainFlow dapr counts indirect uses only when asked", () => {
+  assert.equal(chainFlow(ix, { category: "dapr" }).nodes.some((n) => n.id === "o1/a"), false);
+  assert.equal(chainFlow(ix, { category: "dapr", indirect: true }).nodes.some((n) => n.id === "o1/a"), true);
+});
+test("diagridFlow without buildsOnLimit has no external nodes", () => {
+  assert.equal(chainFlow(ix, { category: "diagrid", buildsOnLimit: 5 }).nodes.some((n) => n.kind === "external"), false);
+});
+
+// One Diagrid package, used by two repos, that links to three external packages.
+const ext = (id, name) => ({ id, ecosystem: "pypi", name, category: "external", family: null });
+const buildsOnIx = buildIndex({
+  ...fixture,
+  packages: [...fixture.packages, ext("pkg:pypi/aaa", "aaa"), ext("pkg:pypi/bbb", "bbb"), ext("pkg:pypi/ccc", "ccc")],
+  uses: [...fixture.uses, { repo: "o2/d", package: "pkg:pypi/diagrid", version: "1.0", versionSpec: null, direct: true, source: "sbom" }],
+  links: [...fixture.links, ...["aaa", "bbb", "ccc"].map((n) => (
+    { repo: null, from: "pkg:pypi/diagrid", fromVersion: "1.0", to: `pkg:pypi/${n}`, toVersion: "1", source: "deps.dev" }))],
+});
+
+test("chainFlow diagrid folds Builds-on packages past the limit into one more node", () => {
+  const f = chainFlow(buildsOnIx, { category: "diagrid", buildsOnLimit: 2 });
+  assert.deepEqual(f.nodes.filter((n) => n.kind === "external" || n.kind === "more").map((n) => [n.kind, n.id, n.label]), [
+    ["external", "pkg:pypi/aaa", "aaa"], ["external", "pkg:pypi/bbb", "bbb"], ["more", "more:external", "+1 more"]]);
+  assert.deepEqual(f.links.filter((l) => l.source === "pkg:pypi/diagrid" && !l.target.startsWith("pkg:pypi/dapr")).map((l) => [l.target, l.value]),
+    [["pkg:pypi/aaa", 2], ["pkg:pypi/bbb", 2], ["more:external", 2]]);
+});
+test("chainFlow diagrid keeps every Builds-on package under the limit and none at 0", () => {
+  const all = chainFlow(buildsOnIx, { category: "diagrid", buildsOnLimit: 5 });
+  assert.equal(all.nodes.filter((n) => n.kind === "external").length, 3);
+  assert.equal(all.nodes.some((n) => n.kind === "more"), false);
+  assert.equal(chainFlow(buildsOnIx, { category: "diagrid" }).nodes.some((n) => n.kind === "external"), false);
 });
