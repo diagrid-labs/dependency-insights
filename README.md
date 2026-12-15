@@ -70,7 +70,7 @@ Open `http://localhost:8000/viewer/`. The viewer has ten views:
   - **Versions**: one row per package used by two or more repos, with a dot per repo at the version it uses. A hollow dot means the repo is not on the newest version. Repos without a pinned version are in an "unpinned" column.
 - **Diagrid**: how repos use Diagrid packages. Three sub-views:
   - **Chain** (the default): repos, the Diagrid packages they use, the Dapr packages those depend on, and a "Builds on" column with the external packages the Diagrid packages build on. It shows the 15 external packages used by the most Diagrid packages and folds the rest into "+N more".
-  - **Network**: a force-directed graph of repos, Diagrid packages and Dapr packages.
+  - **Network**: a force-directed graph of repos, Diagrid packages and Dapr packages. The packages sit in one box per language (.NET, Python, Java, Go, JS and Rust), holding that language's Diagrid and Dapr packages. Repos stay outside the boxes.
   - **Versions**: the same version view as in the Dapr tab.
 - **Repos**: one row per repo with a stacked bar of its packages per ecosystem. The scale is shared, so bar length compares repos. A log scale option helps when a few repos are much larger than the rest.
 - **Reuse**: how many repos use each package, as a bar per bucket (used by 1 repo, 2 repos, and so on). Select a bar to list its packages. The shared core lists the packages used by the most repos.
@@ -83,6 +83,12 @@ Open `http://localhost:8000/viewer/`. The viewer has ten views:
 The Dapr and Diagrid views count direct uses only. Turn on **Include indirect uses** to also count repos that reach a package through another package. It applies to every sub-view of both tabs.
 
 Colours follow the entity: each package family and ecosystem keeps the same colour in every view, in light and dark mode. The colours come from one fixed set of eight slots in `viewer/styles.css`. Slots 1 and 2 are the Dapr and Diagrid category colours, so ecosystems use slots 3 to 8 (GitHub Actions is grey) and Dapr families use slot 1 and then 3 to 8 (Dapr Rust is grey). Anything without a slot is grey.
+
+Package labels in the Dapr and Diagrid views carry a short language tag from the package's ecosystem: `.NET`, `py`, `java`, `go`, `js` or `rust`, for example `dapr · py`. Hovering a label shows the name, the family and the package id. When a label is too long for its space, the name is cut and the tag stays.
+
+### Find
+
+The top bar has a find box on Overview, Dapr, Diagrid, Repos, Reuse, Graph and Orbit. It is hidden on Search, Repo and Package. Type part of a repo name, package name, package id or family (at least 2 characters, case is ignored). Each match is lit up together with what it connects to, the same way a hover does it, and everything else fades. Hovering still works, and the find highlight comes back when the pointer leaves. Next to the box, a count shows "N matches in this view". The text is kept in the URL as `find`, so links and tab switches keep it.
 
 The current view, search and filters are kept in the URL, so any view can be bookmarked or shared. The ecosystem filter leaves out GitHub Actions by default; turn it on to include them.
 
