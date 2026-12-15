@@ -277,7 +277,7 @@ export function familyFlow(index, { ecosystems = null } = {}) {
       const title = n.repos.size === 0
         ? `${n.label} · used only through Diagrid packages`
         : `${n.label} · ${plural(n.packages.size, "package", "packages")} · ${plural(n.repos.size, "repo", "repos")}`;
-      return { id: n.id, kind: n.kind, label: n.label, family: n.family, ecosystem: n.ecosystem, packages: n.packages.size, repos: n.repos.size, title };
+      return { id: n.id, kind: n.kind, label: n.label, short: n.label.replace(/^(Dapr|Diagrid) /, ""), family: n.family, ecosystem: n.ecosystem, packages: n.packages.size, repos: n.repos.size, title };
     })
     .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
   const order = new Map(nodes.map((n, i) => [n.id, i]));

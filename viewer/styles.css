@@ -246,8 +246,7 @@ ol.chain li + li::before { content: "›"; margin: 0 0.45rem; color: var(--muted
 .graph-canvas { height: 70vh; min-height: 420px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }
 .graph-status { min-height: 1.4em; margin: 0.35rem 0 0; font-size: 0.9em; overflow-wrap: anywhere; }
 
-/* Landscape (Overview) */
-.ring { display: inline-block; width: 0.8em; height: 0.8em; border: 2px solid; border-radius: 50%; margin-right: 0.35em; vertical-align: baseline; }
+/* Legend swatch */
 .swatch-fill { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: 0.35em; vertical-align: baseline; }
 
 /* Repos */
@@ -312,6 +311,7 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .sankey-svg.is-hovering .sk-link { stroke-opacity: 0.06; }
 .sankey-svg .sk-link.hot { stroke-opacity: 0.7; }
 .sk-node { cursor: pointer; }
+.sk-node[role="img"] { cursor: default; }
 .sk-node:focus-visible rect { stroke: var(--text); stroke-width: 2px; }
 .sankey-svg.is-hovering .sk-node { opacity: 0.35; }
 .sankey-svg.is-hovering .sk-node.hot { opacity: 1; }

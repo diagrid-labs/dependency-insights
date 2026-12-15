@@ -212,6 +212,19 @@ test("familyFlow links orgs to families and Diagrid to Dapr families, in repos",
   assert.equal(v("org:o2", "family:Dapr .NET"), 1);
   assert.equal(v("family:Diagrid Python", "family:Dapr Python"), 1);
 });
+test("familyFlow family nodes carry a short name that is unique within a column", () => {
+  {
+    const f = familyFlow(ix);
+    const families = f.nodes.filter((n) => n.family);
+    assert.ok(families.length);
+    for (const n of families) assert.equal(n.short, n.label.replace(/^(Dapr|Diagrid) /, ""));
+    for (const kind of ["diagrid", "dapr"]) {
+      const shorts = families.filter((n) => n.kind === kind).map((n) => n.short);
+      assert.equal(new Set(shorts).size, shorts.length);
+    }
+    assert.ok(f.nodes.filter((n) => n.kind === "org").every((n) => n.short === undefined));
+  }
+});
 test("familyFlow reaches Dapr families through Diagrid packages", () => {
   const f = familyFlow(ix);
   assert.equal(f.links.find((l) => l.source === "family:Diagrid Python" && l.target === "family:Dapr Agents")?.value, 1);

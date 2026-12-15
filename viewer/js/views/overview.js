@@ -55,6 +55,7 @@ function familyFlowView(body, state, index, onCount) {
     },
     findIds: (matches, nodes) => familyFindSet(index, matches, nodes, { ecosystems: state.eco }),
     onCount,
+    nodeGap: 14,
     words: {
       noun: { diagrid: "Diagrid family", dapr: "Dapr family", org: "org" },
       legend: { org: "Orgs", diagrid: "Diagrid families", dapr: "Dapr families" },

@@ -40,7 +40,7 @@ function pathLinks(node, direction, found = new Set()) {
 }
 
 // Returns apply(): re-lights the chain from getFind() unless the pointer is on a node.
-function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open, words) {
+function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open, words, nodeGap) {
   const [d3, { sankey, sankeyLinkHorizontal }] = libs;
   d3.select(figure).selectAll("svg").remove();
   const present = new Set(flow.nodes.map((n) => columnKind(n.kind)));
@@ -54,11 +54,13 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open,
   const margin = { top: 6, bottom: 6, left: side, right: side };
   const rows = Math.max(...columns.map((k) => flow.nodes.filter((n) => columnKind(n.kind) === k).length));
   const height = Math.max(240, rows * ROW_HEIGHT);
-  const layout = sankey().nodeId((n) => n.id).nodeAlign(columnOf).nodeWidth(NODE_WIDTH).nodePadding(NODE_GAP)
+  const layout = sankey().nodeId((n) => n.id).nodeAlign(columnOf).nodeWidth(NODE_WIDTH).nodePadding(nodeGap)
     .nodeSort(null).extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]]);
   const graph = layout({ nodes: flow.nodes.map((n) => ({ ...n })), links: flow.links.map((l) => ({ ...l })) });
   const colourOf = (n) => KIND_COLOUR[n.kind];
   const fullOf = (n) => n.title ?? n.label;
+  // Org and family titles carry counts; a link between them reads better with the plain names.
+  const endOf = (n) => (n.kind === "org" || n.family ? n.label : fullOf(n));
   const charsFor = (room) => Math.max(6, Math.floor(room / 6.2));
   // The first column is labelled on the left, the last on the right, the ones between beside their node.
   const last = columns.length - 1;
@@ -71,7 +73,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open,
     const room = i === 0 || i === last ? margin.left - 10 : (width - margin.right - margin.left) / last - NODE_WIDTH - 8;
     const drawn = kind === "repo"
       ? distinctEllipsis(column.map((n) => repoLabel(n.label)), charsFor(room))
-      : fitLabels(column.map((n) => ({ name: n.label, tag: n.tag ?? null })), charsFor(room));
+      : fitLabels(column.map((n) => ({ name: narrow ? (n.short ?? n.label) : n.label, tag: n.tag ?? null })), charsFor(room));
     drawn.forEach((text, j) => display.set(column[j].id, text));
   });
 
@@ -81,7 +83,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open,
   const links = svg.append("g").attr("fill", "none").selectAll("path").data(graph.links).join("path")
     .attr("class", "sk-link").attr("d", sankeyLinkHorizontal())
     .attr("stroke-width", (l) => Math.max(1, l.width)).style("stroke", (l) => colourOf(l.source));
-  links.append("title").text((l) => `${fullOf(l.source)} → ${fullOf(l.target)}: ${countLabel(l.value)}`);
+  links.append("title").text((l) => `${endOf(l.source)} → ${endOf(l.target)}: ${countLabel(l.value)}`);
   const nounOf = (n) => words.noun?.[n.kind] ?? KIND_NOUN[n.kind];
   // `open(n)` of a caller returns the state change a node opens, or null when it is not clickable.
   const openable = (n) => (open ? open(n) != null : n.kind !== "more");
@@ -154,7 +156,9 @@ function legend(flow, words) {
 //   findIds       (matches, nodes) -> Set of node ids a find lights (default chainFindSet)
 //   onCount(n)    gets the number of nodes in the find set, or null without a find (default reportMatches)
 //   words         { noun, legend }: per-kind text that replaces the package wording
-export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, words = {} }) {
+//   nodeGap       vertical gap between nodes of a column (default NODE_GAP); a flow of small nodes needs more
+//                 so that their labels do not touch
+export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, words = {}, nodeGap = NODE_GAP }) {
   const figure = h("figure", { class: "chord sankey" },
     h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Select one to open it."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
@@ -170,7 +174,7 @@ export function chainView(body, flow, state, index, { intro, ariaLabel, what, op
   setFind(state.find);
   const offFind = onFind(setFind);
   const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
-    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, () => findSet, open, words);
+    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, () => findSet, open, words, nodeGap);
   });
   return () => { offFind(); stop(); };
 }

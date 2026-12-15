@@ -113,5 +113,6 @@ test("familyFindSet lights families by matched package or direct repo use, and o
   assert.deepEqual(set("o1/a"), ["family:Diagrid Python", "org:o1"]);
   assert.deepEqual(set("dapr .net"), ["family:Dapr .NET"]);
   assert.deepEqual(set("o2/"), ["family:Dapr .NET", "org:o2"]);
+  assert.deepEqual(set("o1/a", ["nuget"]), ["org:o1"]);
   assert.equal(familyFindSet(ix, null, nodes), null);
 });
