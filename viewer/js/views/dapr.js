@@ -15,6 +15,7 @@ import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize, fitLabels, pkgLabel } from "../labels.js";
 import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
+import { clickTracker } from "../select.js";
 import { withChart } from "./with-chart.js";
 import { networkView, swatchLegend } from "./network.js";
 
@@ -37,8 +38,8 @@ const emptyState = (msg) => h("p", { class: "muted" }, msg);
 
 // ---- Circle ----
 
-// Returns apply(): re-lights the circle from getFind() unless the pointer is on a leaf.
-function drawCircle(d3, figure, data, state, status, getFind) {
+// Returns apply(): re-lights the circle (hover, then selection, then find) and re-words the status line.
+function drawCircle(d3, figure, data, state, status, { getFind, getSelected, select }) {
   d3.select(figure).selectAll("svg").remove();
   const width = clamp(figure.clientWidth || 640, 280, 900);
   const n = data.repos.length + data.packages.length;
@@ -87,7 +88,7 @@ function drawCircle(d3, figure, data, state, status, getFind) {
       });
   }
 
-  // One light for hover and find: the leaves in `ids`, the lines at them and the leaves those join; the rest fades.
+  // One light for hover, selection and find: the leaves in `ids`, the lines at them and the leaves those join; the rest fades.
   const joins = pairs.map((p) => ({ from: p.s.data.id, to: p.t.data.id }));
   const light = (ids) => {
     const on = ids && ids.size > 0;
@@ -95,27 +96,43 @@ function drawCircle(d3, figure, data, state, status, getFind) {
     svg.classed("is-hovering", on);
     lines.classed("hot", (p) => on && (ids.has(p.s.data.id) || ids.has(p.t.data.id)));
     marks.classed("hot", (m) => on && near.has(m.data.id));
+    marks.classed("selected", (m) => m.data.id === getSelected());
     return near;
   };
-  let hovered = false;
+  const nameOf = (d) => d.data.text ?? d.data.name;
+  const linkCount = (near) => countLabel(near.size - 1, "link", "links");
+  let hoveredLeaf = null;
+  // At rest the status line names the selection; the hover line replaces it while the pointer is on a leaf.
+  const rest = () => {
+    const d = leafById.get(getSelected());
+    const near = light(d ? new Set([d.data.id]) : getFind());
+    status.textContent = d ? `Selected: ${nameOf(d)} (${linkCount(near)}). Double-click to open.` : "";
+  };
   const enter = (event, d) => {
-    hovered = true;
+    hoveredLeaf = d;
     const near = light(new Set([d.data.id]));
-    status.textContent = `${d.data.text ?? d.data.name}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
+    status.textContent = `${nameOf(d)}: ${d.data.kind === "repo" ? countLabel(near.size - 1, "package", "packages") : countLabel(near.size - 1)}`;
   };
-  const leave = () => {
-    hovered = false;
-    light(getFind());
-    status.textContent = "";
-  };
+  const leave = () => { hoveredLeaf = null; rest(); };
   const open = (d) => {
     location.hash = d.data.kind === "repo"
       ? format({ view: "repo", repo: d.data.id, eco: state.eco })
       : format({ view: "package", pkg: d.data.id, eco: state.eco });
   };
-  marks.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, d) => open(d))
-    .on("keydown", (event, d) => { if (event.key === "Enter") open(d); });
-  const apply = () => { if (!hovered) light(getFind()); };
+  const clicks = clickTracker();
+  marks.on("mouseenter focus", enter).on("mouseleave blur", leave)
+    .on("click", (event, d) => {
+      event.stopPropagation();
+      if (clicks(d.data.id) === "double") open(d);
+      else select(getSelected() === d.data.id ? null : d.data.id);
+    })
+    .on("keydown", (event, d) => {
+      if (event.key === "Enter" && event.shiftKey) { event.preventDefault(); open(d); }
+      else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(d.data.id); }
+    });
+  svg.on("click", () => select(null));
+  // Hover wins while the pointer is on a leaf, unless that leaf is the selection (then the selection line reads better).
+  const apply = () => { if (hoveredLeaf && hoveredLeaf.data.id !== getSelected()) enter(null, hoveredLeaf); else rest(); };
   apply();
   return apply;
 }
@@ -169,7 +186,7 @@ function clustersView(state, index, body, opts) {
 
 function circleView(state, index, body, opts) {
   const data = circleData(index, opts);
-  const box = diagramBox("Hover a repo or package to highlight its lines. Select one to open it.");
+  const box = diagramBox("Hover a repo or package to highlight its lines. Click one to keep it selected, double-click to open it.");
   body.append(h("p", { class: "muted" },
     "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses."),
   box.figure, box.status, circleLegend(data));
@@ -178,7 +195,9 @@ function circleView(state, index, body, opts) {
     ...data.packages.map((p) => ({ id: p.id, kind: "package", ref: p.id })),
   ];
   let findSet = null;
+  let selected = null;
   let apply = null;
+  const select = (id) => { selected = id; apply?.(); };
   const setFind = (text) => {
     findSet = drawnFindSet(findMatches(index, text, { ecosystems: state.eco }), leaves);
     reportMatches(findSet ? findSet.size : null);
@@ -186,8 +205,13 @@ function circleView(state, index, body, opts) {
   };
   setFind(state.find);
   const offFind = onFind(setFind);
-  const stop = withD3(box.figure, "circle", (d3) => { apply = drawCircle(d3, box.figure, data, state, box.status, () => findSet); });
-  return () => { offFind(); stop(); };
+  // Esc clears the selection from anywhere on the page.
+  const onKey = (event) => { if (event.key === "Escape" && selected) select(null); };
+  document.addEventListener("keydown", onKey);
+  const stop = withD3(box.figure, "circle", (d3) => {
+    apply = drawCircle(d3, box.figure, data, state, box.status, { getFind: () => findSet, getSelected: () => selected, select });
+  });
+  return () => { offFind(); document.removeEventListener("keydown", onKey); stop(); };
 }
 
 // ---- Chain ----
