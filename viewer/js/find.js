@@ -145,28 +145,38 @@ export function chainFindSet(matches, nodes) {
 // Indices into flow.links of every link on a path through one of `ids`: from each node forwards along
 // source -> target and backwards along target -> source. Pure, so a chain exports without the chart library.
 export function chainPathLinks(flow, ids) {
-  const out = new Set();
-  for (const direction of ["forward", "backward"]) {
-    const from = direction === "forward" ? "source" : "target";
-    const to = direction === "forward" ? "target" : "source";
-    const byNode = new Map();
-    flow.links.forEach((l, i) => {
-      if (!byNode.has(l[from])) byNode.set(l[from], []);
-      byNode.get(l[from]).push(i);
-    });
-    const seen = new Set();
-    const walk = (id) => {
-      for (const i of byNode.get(id) || []) {
-        if (seen.has(i)) continue;
-        seen.add(i);
-        out.add(i);
-        walk(flow.links[i][to]);
-      }
-    };
-    for (const id of ids) walk(id);
-  }
-  return out;
+  return new Set([...walkLinks(flow, ids, "forward"), ...walkLinks(flow, ids, "backward")]);
 }
+
+// Indices of the links reached from `ids` in one direction: "forward" follows source -> target, "backward"
+// follows target -> source.
+function walkLinks(flow, ids, direction) {
+  const from = direction === "forward" ? "source" : "target";
+  const to = direction === "forward" ? "target" : "source";
+  const byNode = new Map();
+  flow.links.forEach((l, i) => {
+    if (!byNode.has(l[from])) byNode.set(l[from], []);
+    byNode.get(l[from]).push(i);
+  });
+  const seen = new Set();
+  const walk = (id) => {
+    for (const i of byNode.get(id) || []) {
+      if (seen.has(i)) continue;
+      seen.add(i);
+      walk(flow.links[i][to]);
+    }
+  };
+  for (const id of ids) walk(id);
+  return seen;
+}
+
+// A node's whole path split by side: `incoming` holds the links to its left (every link that leads into it),
+// `outgoing` the links to its right (every link that leads on from it). Together they are chainPathLinks.
+export function chainPathSplit(flow, id) {
+  return { incoming: walkLinks(flow, [id], "backward"), outgoing: walkLinks(flow, [id], "forward") };
+}
+
+export const linkSplitText = (incoming, outgoing) => `${incoming} in, ${outgoing} out`;
 
 const CHAIN_COLUMNS = ["org", "repo", "diagrid", "dapr", "via", "external", "more"];
 
@@ -198,8 +208,9 @@ export function chainExport(flow, { selected = null, findSet = null, findText = 
   let summary;
   let suffix = "";
   if (node) {
-    idx = chainPathLinks(flow, new Set([node.id]));
-    summary = `${plural(idx.size)}: selection ${chainNodeName(node)}`;
+    const { incoming, outgoing } = chainPathSplit(flow, node.id);
+    idx = new Set([...incoming, ...outgoing]);
+    summary = `${plural(idx.size)} (${linkSplitText(incoming.size, outgoing.size)}): selection ${chainNodeName(node)}`;
     suffix = `-${fileSlug(chainNodeName(node))}`;
   } else if (findSet) {
     idx = chainPathLinks(flow, findSet);

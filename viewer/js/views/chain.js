@@ -6,7 +6,7 @@ import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
-import { chainExport, chainFindSet, chainNodeName, findMatches, onFind, reportMatches } from "../find.js";
+import { chainExport, chainFindSet, chainNodeName, findMatches, linkSplitText, onFind, reportMatches } from "../find.js";
 import { clickTracker, onEscape } from "../select.js";
 import { exportBar } from "./export-bar.js";
 import { withChart } from "./with-chart.js";
@@ -116,14 +116,15 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
     nodes.classed("selected", (m) => m.id === getSelected());
     return hot.size;
   };
-  const linkCount = (n) => { const c = new Set(); pathLinks(n, "sourceLinks", c); pathLinks(n, "targetLinks", c); return c.size; };
+  // The selected node's path split by side: links to its left lead in, links to its right lead on.
+  const linkSplit = (n) => linkSplitText(pathLinks(n, "targetLinks").size, pathLinks(n, "sourceLinks").size);
   const plural = (c) => `${c} ${c === 1 ? "link" : "links"}`;
   let hoveredNode = null;
   // At rest the status line names the selection; the hover line replaces it while the pointer is on a node.
   const rest = () => {
     const n = byId.get(getSelected());
     light(n ? new Set([n.id]) : getFind());
-    status.textContent = n ? `Selected: ${chainNodeName(n)} (${plural(linkCount(n))}).${openable(n) ? " Double-click to open." : ""}` : "";
+    status.textContent = n ? `Selected: ${chainNodeName(n)} (${linkSplit(n)}).${openable(n) ? " Double-click to open." : ""}` : "";
   };
   const enter = (event, n) => {
     hoveredNode = n;

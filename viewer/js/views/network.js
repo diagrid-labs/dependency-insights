@@ -9,7 +9,7 @@
 import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
 import { colours, hashFor } from "./graph-common.js";
-import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
+import { drawnFindSet, findMatches, linkSplitText, onFind, reportMatches } from "../find.js";
 import { clickTracker, onEscape } from "../select.js";
 import { withChart } from "./with-chart.js";
 
@@ -107,8 +107,12 @@ export function networkView(body, state, opts) {
   let selected = null;
   let findText = state.find;
   let findSet = null;
-  // Distinct neighbours, as the Circle counts them: parallel and indirect edges to one package count once.
-  const links = (id) => cy.getElementById(id).neighborhood("node[!group][!ring]").length;
+  // The highlight is one hop, so the split counts the distinct neighbours that link in (repo -> package,
+  // package -> the Dapr packages it brings in) and those it links on to. Parallel edges count once.
+  const linkSplit = (id) => {
+    const node = cy.getElementById(id);
+    return linkSplitText(node.incomers("node[!group][!ring]").length, node.outgoers("node[!group][!ring]").length);
+  };
   // Hover wins while the pointer is on a node, then the selection, then the find. The status line names the
   // selection at rest; the hover line replaces it while the pointer is on another node.
   const refresh = () => {
@@ -119,8 +123,7 @@ export function networkView(body, state, opts) {
     light(shown ? new Set([shown]) : findSet);
     if (hoveredId && hoveredId !== selected) status.textContent = byId.get(hoveredId)?.title ?? " ";
     else if (selected) {
-      const c = links(selected);
-      status.textContent = `Selected: ${byId.get(selected)?.label ?? selected} (${c} ${c === 1 ? "link" : "links"}). Double-click to open.`;
+      status.textContent = `Selected: ${byId.get(selected)?.label ?? selected} (${linkSplit(selected)}). Double-click to open.`;
     } else status.textContent = " ";
   };
   const select = (id) => { selected = id; refresh(); };
