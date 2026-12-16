@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, litBuckets, versionsLit, dotKey } from "../js/find.js";
+import { chainFlow } from "../js/insights.js";
+import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainRows, litBuckets, versionsLit, dotKey } from "../js/find.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -115,4 +116,23 @@ test("familyFindSet lights families by matched package or direct repo use, and o
   assert.deepEqual(set("o2/"), ["family:Dapr .NET", "org:o2"]);
   assert.deepEqual(set("o1/a", ["nuget"]), ["org:o1"]);
   assert.equal(familyFindSet(ix, null, nodes), null);
+});
+
+test("chainPathLinks follows paths both ways", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  const idx = chainPathLinks(f, new Set(["pkg:nuget/dapr.client"]));
+  const pairs = [...idx].map((i) => [f.links[i].source, f.links[i].target]).sort();
+  assert.deepEqual(pairs, [
+    ["o1/b", "pkg:nuget/dapr.client"], ["o2/e", "pkg:nuget/dapr.client"],
+    ["pkg:nuget/dapr.client", "via:pkg:nuget/dapr.common"]]);
+});
+test("chainRows uses the path rule without D3", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  const rows = chainRows(f, chainPathLinks(f, new Set(["pkg:nuget/dapr.client"])));
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0].slice(0, 3).concat(rows[0].slice(5)), ["o1/b", "o1/b", "repo", "dapr", 1]);
+});
+test("chainRows with no selection returns every link", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  assert.equal(chainRows(f).length, f.links.length);
 });

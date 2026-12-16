@@ -223,6 +223,7 @@ function chainTab(state, index, body) {
       + "at the version the repo uses, on the right.",
     ariaLabel: "Repos, the Dapr packages they use and the Dapr packages those depend on",
     what: "Dapr chain",
+    fileName: "dapr-chain",
   });
 }
 

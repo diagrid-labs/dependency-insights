@@ -6,7 +6,10 @@ import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
-import { chainFindSet, findMatches, onFind, reportMatches } from "../find.js";
+import { chainFindSet, chainNodeName, chainPathLinks, chainRows, findMatches, onFind, reportMatches } from "../find.js";
+import { toCsv, fileSlug } from "../csv.js";
+import { clickTracker } from "../select.js";
+import { exportBar } from "./export-bar.js";
 import { withChart } from "./with-chart.js";
 
 const KIND_COLOUR = {
@@ -39,8 +42,9 @@ function pathLinks(node, direction, found = new Set()) {
   return found;
 }
 
-// Returns apply(): re-lights the chain from getFind() unless the pointer is on a node.
-function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open, words, nodeGap) {
+// Returns apply(): re-lights the chain (selection, else find) unless the pointer is on a node.
+function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, words, nodeGap) {
+  const { getFind, getSelected, select } = ctl;
   const [d3, { sankey, sankeyLinkHorizontal }] = libs;
   d3.select(figure).selectAll("svg").remove();
   const present = new Set(flow.nodes.map((n) => columnKind(n.kind)));
@@ -99,7 +103,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open,
     .attr("text-anchor", (n) => (labelLeft(n) ? "end" : "start"))
     .text((n) => display.get(n.id));
 
-  // One light for hover and find: the paths through every node in `ids` (both ways), the rest fades.
+  // One light for hover, selection and find: the paths through every node in `ids` (both ways), the rest fades.
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const light = (ids) => {
     const picked = ids ? [...ids].map((id) => byId.get(id)).filter(Boolean) : [];
@@ -110,19 +114,24 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open,
     svg.classed("is-hovering", picked.length > 0);
     links.classed("hot", (l) => hot.has(l));
     nodes.classed("hot", (m) => ends.has(m));
+    nodes.classed("selected", (m) => m.id === getSelected());
     return hot.size;
   };
+  const linkCount = (n) => { const c = new Set(); pathLinks(n, "sourceLinks", c); pathLinks(n, "targetLinks", c); return c.size; };
+  const plural = (c) => `${c} ${c === 1 ? "link" : "links"}`;
   let hovered = false;
+  // At rest the status line names the selection; the hover line replaces it while the pointer is on a node.
+  const rest = () => {
+    const n = byId.get(getSelected());
+    light(n ? new Set([n.id]) : getFind());
+    status.textContent = n ? `Selected: ${chainNodeName(n)} (${plural(linkCount(n))}).${openable(n) ? " Double-click to open." : ""}` : "";
+  };
   const enter = (event, n) => {
     hovered = true;
     const count = light(new Set([n.id]));
-    status.textContent = `${fullOf(n)}: ${nounOf(n)}, ${count} ${count === 1 ? "link" : "links"}`;
+    status.textContent = `${fullOf(n)}: ${nounOf(n)}, ${plural(count)}`;
   };
-  const leave = () => {
-    hovered = false;
-    light(getFind());
-    status.textContent = "";
-  };
+  const leave = () => { hovered = false; rest(); };
   const go = (n) => {
     if (!openable(n)) return;
     if (open) {
@@ -134,9 +143,24 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, getFind, open,
       ? format({ view: "repo", repo: n.id, eco: state.eco })
       : format({ view: "package", pkg: n.kind === "via" ? n.id.slice(4) : n.id, eco: state.eco });
   };
-  nodes.on("mouseenter focus", enter).on("mouseleave blur", leave).on("click", (event, n) => go(n))
-    .on("keydown", (event, n) => { if (event.key === "Enter") go(n); });
-  const apply = () => { if (!hovered) light(getFind()); };
+  const clicks = clickTracker();
+  // A choice takes over from the hover of the same node, so that the selection shows at once.
+  const choose = (id) => { hovered = false; select(id); };
+  const toggle = (n) => choose(getSelected() === n.id ? null : n.id);
+  nodes.on("mouseenter focus", enter).on("mouseleave blur", leave)
+    .on("click", (event, n) => {
+      event.stopPropagation();
+      if (clicks(n.id) === "double") go(n);
+      else toggle(n);
+    })
+    .on("keydown", (event, n) => {
+      if (event.key === "Enter" && event.shiftKey) { event.preventDefault(); go(n); }
+      else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(n.id); }
+    });
+  svg.on("click", () => choose(null))
+    .on("keydown", (event) => { if (event.key === "Escape") choose(null); });
+  // A selection made on an earlier draw is kept; the status line follows it.
+  const apply = () => { if (!hovered) rest(); };
   apply();
   return apply;
 }
@@ -155,26 +179,53 @@ function legend(flow, words) {
 //                 repo or package page of the node)
 //   findIds       (matches, nodes) -> Set of node ids a find lights (default chainFindSet)
 //   onCount(n)    gets the number of nodes in the find set, or null without a find (default reportMatches)
+//   fileName      CSV name without the extension, e.g. "dapr-chain"; a selection adds its name
 //   words         { noun, legend }: per-kind text that replaces the package wording
 //   nodeGap       vertical gap between nodes of a column (default NODE_GAP); a flow of small nodes needs more
 //                 so that their labels do not touch
-export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, words = {}, nodeGap = NODE_GAP }) {
+export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, fileName = "chain", words = {}, nodeGap = NODE_GAP }) {
   const figure = h("figure", { class: "chord sankey" },
-    h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Select one to open it."));
+    h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Click one to keep it selected, double-click to open it."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
-  body.append(h("p", { class: "muted" }, intro), figure, status, legend(flow, words));
-  // The find set comes from the flow, so the count is right before the chart has loaded.
+  // The export reads the flow, not the chart, so it works before the chart library has loaded.
+  let selected = null;
   let findSet = null;
+  let findText = "";
   let apply = null;
+  const bar = exportBar({
+    get: () => {
+      const node = selected && flow.nodes.find((n) => n.id === selected);
+      let idx = null;
+      let summary;
+      let suffix = "";
+      if (node) {
+        idx = chainPathLinks(flow, new Set([node.id]));
+        summary = `${idx.size} ${idx.size === 1 ? "link" : "links"}: selection ${chainNodeName(node)}`;
+        suffix = `-${fileSlug(chainNodeName(node))}`;
+      } else if (findSet) {
+        idx = chainPathLinks(flow, findSet);
+        summary = `${idx.size} ${idx.size === 1 ? "link" : "links"}: find "${findText}"`;
+      } else {
+        summary = `${flow.links.length} ${flow.links.length === 1 ? "link" : "links"} shown`;
+      }
+      const rows = chainRows(flow, idx);
+      return { filename: `${fileName}${suffix}.csv`, type: "text/csv", summary,
+        text: toCsv(["from_id", "from_name", "from_type", "to_id", "to_name", "to_type", "repos"], rows) };
+    },
+  });
+  body.append(h("p", { class: "muted" }, intro), h("div", { class: "chain-export" }, bar.el), figure, status, legend(flow, words));
+  const select = (id) => { selected = id; apply?.(); bar.refresh(); };
   const setFind = (text) => {
+    findText = String(text ?? "").trim();
     findSet = findIds(findMatches(index, text, { ecosystems: state.eco }), flow.nodes);
     onCount(findSet ? new Set([...findSet].map((id) => (id.startsWith("via:") ? id.slice(4) : id))).size : null);
     apply?.();
+    bar.refresh();
   };
   setFind(state.find);
   const offFind = onFind(setFind);
   const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
-    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, () => findSet, open, words, nodeGap);
+    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, { getFind: () => findSet, getSelected: () => selected, select }, open, words, nodeGap);
   });
   return () => { offFind(); stop(); };
 }

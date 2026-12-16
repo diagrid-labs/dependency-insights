@@ -141,6 +141,51 @@ export function chainFindSet(matches, nodes) {
   return out;
 }
 
+// Indices into flow.links of every link on a path through one of `ids`: from each node forwards along
+// source -> target and backwards along target -> source. Pure, so a chain exports without the chart library.
+export function chainPathLinks(flow, ids) {
+  const out = new Set();
+  for (const direction of ["forward", "backward"]) {
+    const from = direction === "forward" ? "source" : "target";
+    const to = direction === "forward" ? "target" : "source";
+    const byNode = new Map();
+    flow.links.forEach((l, i) => {
+      if (!byNode.has(l[from])) byNode.set(l[from], []);
+      byNode.get(l[from]).push(i);
+    });
+    const seen = new Set();
+    const walk = (id) => {
+      for (const i of byNode.get(id) || []) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        out.add(i);
+        walk(flow.links[i][to]);
+      }
+    };
+    for (const id of ids) walk(id);
+  }
+  return out;
+}
+
+const CHAIN_COLUMNS = ["org", "repo", "diagrid", "dapr", "via", "external", "more"];
+
+// The text a chain shows for a node: the package name with its language tag, or the plain label.
+export const chainNodeName = (n) => n.text ?? n.label;
+
+// CSV rows [from_id, from_name, from_type, to_id, to_name, to_type, repos] for the links at `linkIdx`
+// (a Set of indices; null for all), in drawing order: source column, source name, target name.
+export function chainRows(flow, linkIdx = null) {
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+  const col = (n) => CHAIN_COLUMNS.indexOf(n.kind);
+  const lower = (n) => chainNodeName(n).toLowerCase();
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return flow.links
+    .map((l, i) => ({ l, i, s: byId.get(l.source), t: byId.get(l.target) }))
+    .filter(({ i }) => linkIdx == null || linkIdx.has(i))
+    .sort((a, b) => col(a.s) - col(b.s) || cmp(lower(a.s), lower(b.s)) || cmp(lower(a.t), lower(b.t)) || a.i - b.i)
+    .map(({ l, s, t }) => [s.id, chainNodeName(s), s.kind, t.id, chainNodeName(t), t.kind, l.value]);
+}
+
 // Labels of the reuse buckets that hold a package in `lit`. Null when there is no find.
 export function litBuckets(buckets, lit) {
   if (!lit) return null;
