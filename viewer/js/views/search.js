@@ -6,15 +6,7 @@ import {
 } from "../ui.js";
 import { h } from "../dom.js";
 import { pkgLabel } from "../labels.js";
-
-function download({ filename, type, text }) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = h("a", { href: url, download: filename });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
+import { exportBar } from "./export-bar.js";
 
 function how(index, repo, pkgId) {
   const d = useDetail(index, repo, pkgId);
@@ -31,12 +23,17 @@ function renderResults(out, state, index) {
   const q = state.q.trim();
   const results = q ? search(index, q, { ecosystems: state.eco, categories: state.cat, directOnly: state.direct }) : [];
   const file = exportFile(results);
-  const exportBtn = h("button", { type: "button", disabled: !file, onclick: () => file && download(file) }, "Export");
+  const bar = exportBar({
+    exportLabel: "Export",
+    get: () => file && {
+      ...file,
+      summary: "Export downloads repos.txt with one repo URL per line.",
+    },
+  });
   out.replaceChildren(
     h("div", { class: "result-head" },
       h("span", { class: "result-count", "aria-live": "polite" }, countLabel(results.length)),
-      exportBtn,
-      h("span", { class: "muted" }, q ? "Export downloads repos.txt with one repo URL per line." : "Type part of a package name or purl.")),
+      q ? bar.el : h("span", { class: "muted" }, "Type part of a package name or purl.")),
     h("ul", { class: "results" }, results.map((r) => h("li", {},
       h("a", { class: "repo", href: format({ view: "repo", repo: r.repo, eco: state.eco }) }, r.repo),
       typeof r.url === "string" && r.url.startsWith("https://")

@@ -366,3 +366,4 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
   .bf-name { font-size: 0.85em; }
 }
 .bf-bar.lit .bf-fill { outline: 2px solid var(--text); outline-offset: 1px; }
+.export-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
