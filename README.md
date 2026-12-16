@@ -62,7 +62,7 @@ python -m http.server
 
 Open `http://localhost:8000/viewer/`. The viewer has ten views:
 
-- **Overview**: totals, then two charts and a table. The bars put Dapr and Diagrid packages side by side per language (bar length is the number of packages used directly, the label gives packages and repos); select a language to open that tab's chain filtered to it. The family flow runs from orgs to Diagrid families to the Dapr families they build on, counted in repos; select a Dapr family to open the Dapr chain filtered to it, or a Diagrid family to open the Diagrid chain filtered to its language. Both charts respond to find. Below them are the most used Diagrid and Dapr packages and a table of which repos use them.
+- **Overview**: totals, then two charts and a table. The bars put Dapr and Diagrid packages side by side per language (bar length is the number of packages used directly, the label gives packages and repos); select a language to open that tab's chain filtered to it. The family flow runs from orgs to Diagrid families to the Dapr families they build on, counted in repos; double-click a Dapr family to open the Dapr chain filtered to it, or a Diagrid family to open the Diagrid chain filtered to its language. Both charts respond to find. Below them are the most used Diagrid and Dapr packages and a table of which repos use them.
 - **Dapr**: how repos use Dapr packages. Four sub-views:
   - **Chain** (the default): repos on the left, the Dapr packages they use in the middle, and the Dapr packages those bring in on the right, in a second shade of blue. A family filter narrows it to one package family.
   - **Clusters**: each package family is a circle of packages, with the repos placed between the families they use. If the layout module can't load, the packages fall back to a grouped layout.
@@ -91,6 +91,19 @@ The current view, search and filters are kept in the URL, so any view can be boo
 ### Find
 
 The top bar has a find box on Overview, Dapr, Diagrid, Repos, Reuse, Graph and Orbit. It is hidden on Search, Repo and Package. Type part of a repo name, package name, package id or family (at least 2 characters, case is ignored). Each match is lit up together with what it connects to, the same way a hover does it, and everything else fades. Hovering still works, and the find highlight comes back when the pointer leaves. Next to the box, a count shows "N matches in this view". It counts the matched items drawn in the view; on Repos and Overview it counts the lit rows or packages (the matches plus what they connect to), and on Reuse the lit bars. The text is kept in the URL as `find`, so links and tab switches keep it.
+
+### Select, drill down, export
+
+Click a node in the Dapr and Diagrid chains, the Overview family flow, Clusters, Circle or Network to select it: it and its connections stay highlighted. Click it again, click empty space or press Esc to clear. Double-click (or Shift+Enter) to drill down: a repo opens the Repo page, a package opens the Package page, and on the Overview a family opens its chain. Graph and Orbit keep their click to expand or re-centre.
+
+The Dapr and Diagrid chains, the Overview family flow and both Versions tables have **Export CSV** and **Copy** buttons. They take the selection if there is one, otherwise only what find highlights, otherwise everything shown. The ecosystem, indirect and family filters always apply. The line next to the buttons says what you will get. Copy puts the same CSV on the clipboard. The Export (repo URLs) on Search has a Copy button too.
+
+| View | Columns | One row per |
+|---|---|---|
+| Chains and family flow | `from_id, from_name, from_type, to_id, to_name, to_type, repos` | link |
+| Versions | `package_id, package_name, family, repo, version, version_spec` | dot (an unpinned use has an empty `version` and the range in `version_spec`) |
+
+A value that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheets read it as text.
 
 ## Package families
 
