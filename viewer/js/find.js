@@ -1,5 +1,6 @@
 // Shared find: matching and listener plumbing. Pure apart from reportMatches.
 import { ecoAllowed } from "./data.js";
+import { toCsv, fileSlug } from "./csv.js";
 
 export const MIN_FIND = 2;
 export const FIND_PAUSE_MS = 150;
@@ -141,6 +142,75 @@ export function chainFindSet(matches, nodes) {
   return out;
 }
 
+// Indices into flow.links of every link on a path through one of `ids`: from each node forwards along
+// source -> target and backwards along target -> source. Pure, so a chain exports without the chart library.
+export function chainPathLinks(flow, ids) {
+  const out = new Set();
+  for (const direction of ["forward", "backward"]) {
+    const from = direction === "forward" ? "source" : "target";
+    const to = direction === "forward" ? "target" : "source";
+    const byNode = new Map();
+    flow.links.forEach((l, i) => {
+      if (!byNode.has(l[from])) byNode.set(l[from], []);
+      byNode.get(l[from]).push(i);
+    });
+    const seen = new Set();
+    const walk = (id) => {
+      for (const i of byNode.get(id) || []) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        out.add(i);
+        walk(flow.links[i][to]);
+      }
+    };
+    for (const id of ids) walk(id);
+  }
+  return out;
+}
+
+const CHAIN_COLUMNS = ["org", "repo", "diagrid", "dapr", "via", "external", "more"];
+
+// The text a chain shows for a node: the package name with its language tag, or the plain label.
+export const chainNodeName = (n) => n.text ?? n.label;
+
+// CSV rows [from_id, from_name, from_type, to_id, to_name, to_type, repos] for the links at `linkIdx`
+// (a Set of indices; null for all), in drawing order: source column, source name, target name.
+export function chainRows(flow, linkIdx = null) {
+  const byId = new Map(flow.nodes.map((n) => [n.id, n]));
+  const col = (n) => CHAIN_COLUMNS.indexOf(n.kind);
+  const lower = (n) => chainNodeName(n).toLowerCase();
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return flow.links
+    .map((l, i) => ({ l, i, s: byId.get(l.source), t: byId.get(l.target) }))
+    .filter(({ i }) => linkIdx == null || linkIdx.has(i))
+    .sort((a, b) => col(a.s) - col(b.s) || cmp(lower(a.s), lower(b.s)) || cmp(lower(a.t), lower(b.t)) || a.i - b.i)
+    .map(({ l, s, t }) => [s.id, chainNodeName(s), s.kind, t.id, chainNodeName(t), t.kind, l.value]);
+}
+
+const CHAIN_HEADER = ["from_id", "from_name", "from_type", "to_id", "to_name", "to_type", "repos"];
+
+// What the chain exports: a selected node wins over a find, a find over the whole chart. `text` is null when
+// there are no links to export, so that the buttons stay disabled while the summary still says why.
+export function chainExport(flow, { selected = null, findSet = null, findText = "", fileName = "chain" } = {}) {
+  const node = selected ? flow.nodes.find((n) => n.id === selected) : null;
+  const plural = (c) => `${c} ${c === 1 ? "link" : "links"}`;
+  let idx = null;
+  let summary;
+  let suffix = "";
+  if (node) {
+    idx = chainPathLinks(flow, new Set([node.id]));
+    summary = `${plural(idx.size)}: selection ${chainNodeName(node)}`;
+    suffix = `-${fileSlug(chainNodeName(node))}`;
+  } else if (findSet) {
+    idx = chainPathLinks(flow, findSet);
+    summary = `${plural(idx.size)}: find "${findText}"`;
+  } else {
+    summary = `${plural(flow.links.length)} shown`;
+  }
+  const rows = chainRows(flow, idx);
+  return { filename: `${fileName}${suffix}.csv`, type: "text/csv", summary, text: rows.length ? toCsv(CHAIN_HEADER, rows) : null };
+}
+
 // Labels of the reuse buckets that hold a package in `lit`. Null when there is no find.
 export function litBuckets(buckets, lit) {
   if (!lit) return null;
@@ -167,4 +237,29 @@ export function versionsLit(rows, matches) {
     }
   }
   return { rows: litRows, dots: litDots, count: packages + repos.size };
+}
+
+const VERSIONS_HEADER = ["package_id", "package_name", "family", "repo", "version", "version_spec"];
+
+// CSV rows [package_id, package_name, family, repo, version, version_spec] for the dots of `rows`, in the order
+// given (the order the table draws them). An unpinned dot has an empty version and its range in version_spec.
+// With `lit` (a versionsLit result) only lit dots are kept. `nameOf` gives the name the table shows for a row.
+export function versionRows(rows, lit = null, nameOf = (r) => r.name) {
+  const out = [];
+  for (const row of rows) {
+    for (const d of row.dots) {
+      if (lit && !lit.dots.has(dotKey(row.id, d.repo, d.version))) continue;
+      out.push([row.id, nameOf(row), row.family ?? "", d.repo, d.version ?? "", d.version == null ? (d.spec ?? "") : ""]);
+    }
+  }
+  return out;
+}
+
+// What a Versions view exports: the lit dots under a find, otherwise every dot shown. `text` is null when
+// there is nothing to export, so that the buttons stay disabled while the summary still says why.
+export function versionsExport(rows, lit = null, { findText = "", fileName = "versions", nameOf } = {}) {
+  const data = versionRows(rows, lit, nameOf);
+  const noun = `${data.length} ${data.length === 1 ? "row" : "rows"}`;
+  const summary = lit ? `${noun}: find "${findText}"` : `${noun} shown`;
+  return { filename: `${fileName}.csv`, type: "text/csv", summary, text: data.length ? toCsv(VERSIONS_HEADER, data) : null };
 }

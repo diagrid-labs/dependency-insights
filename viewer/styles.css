@@ -366,3 +366,8 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
   .bf-name { font-size: 0.85em; }
 }
 .bf-bar.lit .bf-fill { outline: 2px solid var(--text); outline-offset: 1px; }
+.export-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
+.sk-node.selected rect { stroke: var(--text); stroke-width: 2px; }
+.cl-leaf.selected circle { stroke: var(--text); stroke-width: 2px; }
+/* The summary sits on its own line so that a longer one never wraps and moves the chart between two clicks. */
+.chain-export .export-bar .muted, .vs-export .export-bar .muted { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

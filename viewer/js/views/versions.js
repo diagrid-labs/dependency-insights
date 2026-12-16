@@ -7,7 +7,8 @@ import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { pkgLabel } from "../labels.js";
-import { dotKey, findMatches, onFind, reportMatches, versionsLit } from "../find.js";
+import { dotKey, findMatches, onFind, reportMatches, versionsExport, versionsLit } from "../find.js";
+import { exportBar } from "./export-bar.js";
 
 const famRank = (f) => { const i = DAPR_FAMILIES.indexOf(f); return i < 0 ? DAPR_FAMILIES.length : i; };
 
@@ -65,7 +66,16 @@ export function versionsView(state, index, body, { category }) {
   const newestOf = (row) => [...row.versions].reverse().find((v) => v != null) ?? null;
 
   const drawn = [];
+  // The rows in the order the table draws them, which is what the export follows.
+  const ordered = order.flatMap((key) => groups.get(key));
+  const nameOf = (row) => pkgLabel(index.packages.get(row.id)).text;
+  let lit = null;
+  let findText = "";
+  const bar = exportBar({
+    get: () => versionsExport(ordered, lit, { findText, fileName: `${category}-versions`, nameOf }),
+  });
   body.append(
+    h("div", { class: "vs-export" }, bar.el),
     h("p", { class: "muted" }, "Each row is a package used by two or more repos. A dot is a repo at one version, "
       + "versions are spaced evenly within the row, and unpinned uses come first. Select a dot to open the repo."),
     h("div", { class: `legend vs-${category}`, role: "group", "aria-label": "Dot key" },
@@ -77,7 +87,8 @@ export function versionsView(state, index, body, { category }) {
 
   // Find: matched packages light their rows, matched repos light their dots and those rows; the rest fade.
   const applyFind = (text) => {
-    const lit = versionsLit(rows, findMatches(index, text, { ecosystems: state.eco }));
+    findText = String(text ?? "").trim();
+    lit = versionsLit(rows, findMatches(index, text, { ecosystems: state.eco }));
     reportMatches(lit ? lit.count : null);
     const on = lit != null && lit.rows.size > 0;
     for (const { row, el, dots } of drawn) {
@@ -85,6 +96,7 @@ export function versionsView(state, index, body, { category }) {
       el.classList.toggle("dim", on && !rowLit);
       for (const d of dots) d.el.classList.toggle("dim", rowLit && !lit.dots.has(d.key));
     }
+    bar.refresh();
   };
   applyFind(state.find);
   return onFind(applyFind);

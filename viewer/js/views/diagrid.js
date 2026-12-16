@@ -70,5 +70,6 @@ export function render(view, state, index, root) {
       + "at the version the repo uses, and on the right the external packages the Diagrid packages build on.",
     ariaLabel: "Repos, the Diagrid packages they use, the Dapr packages those depend on and the external packages they build on",
     what: "Diagrid chain",
+    fileName: "diagrid-chain",
   });
 }

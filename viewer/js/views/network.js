@@ -1,6 +1,6 @@
 // A Cytoscape.js view for a given set of nodes and edges, laid out with CiSE (circles per group)
 // or fCoSE (force-directed). Used by the Dapr Clusters and Diagrid Network views.
-// Hover highlights a node's neighbourhood and double-click opens its repo or package view.
+// Hover highlights a node's neighbourhood, a click keeps one node selected and a double-click opens its repo or package view.
 // Labels are Cytoscape text, never HTML.
 //   nodes     [{ id, label, title, kind: "repo" | "package", ref, paint }]  paint is a CSS colour, e.g. "var(--slot-3)"
 //   edges     [{ source, target, indirect? }]
@@ -10,9 +10,9 @@ import { h } from "../dom.js";
 import { loadCytoscape } from "../cytoscape.js";
 import { colours, hashFor } from "./graph-common.js";
 import { drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
+import { clickTracker, onEscape } from "../select.js";
 import { withChart } from "./with-chart.js";
 
-const DOUBLE_CLICK_MS = 350;
 const FALLBACK_NOTE = "Circular layout unavailable; showing grouped layout.";
 
 // A colour key: one swatch and name per item. Swatches use the CSS variables, so they follow the theme.
@@ -64,6 +64,11 @@ function style(c) {
       },
     },
     { selector: "edge[?indirect]", style: { "line-style": "dashed" } },
+    // The selected node keeps its size, so a double-click still lands on it after the first click: only colours change.
+    {
+      selector: "node.picked",
+      style: { "border-color": c.focus, "underlay-color": c.focus, "underlay-opacity": 0.55, "underlay-padding": 4, "underlay-shape": "ellipse" },
+    },
     { selector: ".faded", style: { opacity: 0.12, "text-opacity": 0.2 } },
   ];
 }
@@ -77,18 +82,18 @@ export function networkView(body, state, opts) {
   body.append(
     h("p", { class: "muted graph-help" },
       `${nodes.length} nodes, ${edges.length} edges. Hover a node to highlight what it connects to. `,
-      "Double-click a node to open its repo or package view."),
+      "Click one to keep it selected, double-click to open its repo or package view."),
     legend, note, box, status);
 
   let cy = null;
   let drawRings = null; // set only when CiSE runs
   let disposed = false;
-  let last = { id: null, at: 0 };
+  const clicks = clickTracker();
   const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
   const restyle = () => { if (cy) cy.style(style(colours())); };
 
-  // One fade for hover and find: everything but the closed neighbourhood of `ids` fades; null fades nothing.
-  // Rings and group boxes never fade.
+  // One fade for hover, selection and find: everything but the closed neighbourhood of `ids` fades; null fades
+  // nothing. Rings and group boxes never fade.
   const light = (ids) => {
     if (!cy) return;
     cy.batch(() => {
@@ -98,17 +103,37 @@ export function networkView(body, state, opts) {
       for (const id of ids) cy.getElementById(id).closedNeighborhood().removeClass("faded");
     });
   };
-  let hovered = false;
+  let hoveredId = null;
+  let selected = null;
   let findText = state.find;
   let findSet = null;
+  // Distinct neighbours, as the Circle counts them: parallel and indirect edges to one package count once.
+  const links = (id) => cy.getElementById(id).neighborhood("node[!group][!ring]").length;
+  // Hover wins while the pointer is on a node, then the selection, then the find. The status line names the
+  // selection at rest; the hover line replaces it while the pointer is on another node.
+  const refresh = () => {
+    if (!cy) return;
+    cy.nodes().removeClass("picked");
+    if (selected) cy.getElementById(selected).addClass("picked");
+    const shown = hoveredId ?? selected;
+    light(shown ? new Set([shown]) : findSet);
+    if (hoveredId && hoveredId !== selected) status.textContent = byId.get(hoveredId)?.title ?? " ";
+    else if (selected) {
+      const c = links(selected);
+      status.textContent = `Selected: ${byId.get(selected)?.label ?? selected} (${c} ${c === 1 ? "link" : "links"}). Double-click to open.`;
+    } else status.textContent = " ";
+  };
+  const select = (id) => { selected = id; refresh(); };
   const applyFind = () => {
     findSet = drawnFindSet(index ? findMatches(index, findText, { ecosystems: state.eco }) : null, nodes);
     reportMatches(findSet ? findSet.size : null);
-    if (!hovered) light(findSet);
+    refresh();
   };
   const offFind = onFind((text) => { findText = text; applyFind(); });
   applyFind();
   scheme?.addEventListener("change", restyle);
+  // Esc clears the selection from anywhere on the page.
+  const offEscape = onEscape(() => { if (selected) select(null); });
 
   const create = ({ cytoscape, cise }) => {
     const circular = layout === "cise" && cise;
@@ -151,26 +176,22 @@ export function networkView(body, state, opts) {
       run({ name: "fcose", randomize: true, idealEdgeLength: 70, nodeRepulsion: 6000 });
     }
     applyFind();
-    cy.on("mouseover", "node[!group]", (evt) => {
-      const node = evt.target;
-      hovered = true;
-      light(new Set([node.id()]));
-      status.textContent = byId.get(node.id())?.title ?? " ";
-    });
-    cy.on("mouseout", "node[!group]", () => { hovered = false; light(findSet); status.textContent = " "; });
-    // Cytoscape's dbltap also fires for quick taps on two different nodes, so it is told apart here.
-    cy.on("tap", "node[!group]", (evt) => {
+    cy.on("mouseover", "node[!group][!ring]", (evt) => { hoveredId = evt.target.id(); refresh(); });
+    cy.on("mouseout", "node[!group][!ring]", () => { hoveredId = null; refresh(); });
+    // Cytoscape's dbltap also fires for quick taps on two different nodes, so it is told apart here. The first
+    // tap selects at once; a double-tap opens the node whatever the first tap did.
+    cy.on("tap", "node[!group][!ring]", (evt) => {
       const id = evt.target.id();
-      const now = Date.now();
-      if (last.id === id && now - last.at < DOUBLE_CLICK_MS) {
-        last = { id: null, at: 0 };
+      if (clicks(id) === "double") {
         const n = byId.get(id);
         const href = n && hashFor({ kind: n.kind, ref: n.ref }, state);
         if (href) location.hash = href;
       } else {
-        last = { id, at: now };
+        select(selected === id ? null : id);
       }
     });
+    // A tap on the background, an edge or a group box clears the selection.
+    cy.on("tap", (evt) => { if (evt.target === cy || evt.target.isEdge() || evt.target.data("group")) select(null); });
   };
 
   const stop = withChart(box, "Cytoscape.js", what, () => loadCytoscape({ cise: layout === "cise" }), (libs) => {
@@ -181,6 +202,7 @@ export function networkView(body, state, opts) {
     disposed = true;
     stop();
     offFind();
+    offEscape();
     scheme?.removeEventListener("change", restyle);
     if (cy) cy.destroy();
     cy = null;
