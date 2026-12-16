@@ -2,22 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { landscapeTree, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread } from "../js/insights.js";
+import { languageCounts, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread, familyFlow } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
 
-test("landscapeTree groups by ecosystem then category", () => {
-  const t = landscapeTree(ix);
-  assert.deepEqual(t.children.map((c) => c.name), ["npm", "nuget", "pypi"]);
-  const pypi = t.children[2];
-  assert.deepEqual(pypi.children.map((c) => c.name), ["diagrid", "dapr", "external"]);
-  assert.deepEqual(pypi.children[1].children.map((p) => [p.name, p.value]), [["dapr", 2], ["dapr-agents", 2]]);
-  assert.deepEqual(pypi.children[2].children.map((p) => [p.name, p.value]), [["httpx", 3]]);
+test("languageCounts counts direct Dapr and Diagrid use per language", () => {
+  assert.deepEqual(languageCounts(ix), [
+    { ecosystem: "nuget", name: ".NET",
+      dapr: { packages: 1, repos: 2, families: ["Dapr .NET"] },
+      diagrid: { packages: 0, repos: 0, families: [] } },
+    { ecosystem: "pypi", name: "Python",
+      dapr: { packages: 2, repos: 1, families: ["Dapr Agents", "Dapr Python"] },
+      diagrid: { packages: 1, repos: 1, families: ["Diagrid Python"] } },
+  ]);
 });
-test("landscapeTree empty under an npm-only filter keeps only npm", () => {
-  assert.deepEqual(landscapeTree(ix, { ecosystems: ["npm"] }).children.map((c) => c.name), ["npm"]);
-  assert.deepEqual(landscapeTree(ix, { ecosystems: [] }).children, []);
+test("languageCounts empty under an npm-only filter", () => {
+  assert.deepEqual(languageCounts(ix, { ecosystems: ["npm"] }), []);
 });
 test("fingerprints", () => {
   const f = fingerprints(ix);
@@ -179,11 +180,7 @@ test("versionSpread empty under an npm-only filter", () => {
   assert.deepEqual(versionSpread(ix, { category: "dapr", ecosystems: ["npm"] }), []);
 });
 
-test("landscapeTree and reuse rows carry the family, so titles read name, family, id", () => {
-  const leaves = landscapeTree(ix).children.flatMap((e) => e.children.flatMap((c) => c.children));
-  const withFamily = leaves.filter((l) => ix.packages.get(l.id).family != null);
-  assert.ok(withFamily.length > 0);
-  for (const l of leaves) assert.equal(l.family, ix.packages.get(l.id).family ?? null);
+test("shared-core rows carry the family, so titles read name, family, id", () => {
   const core = sharedCore(ix, { ecosystems: null, externalLimit: Infinity });
   for (const r of [...core.ours, ...core.external]) assert.equal(r.family, ix.packages.get(r.id).family ?? null);
 });
@@ -199,4 +196,73 @@ test("languageGroups: one box per ecosystem in order, packages only, repos left 
   assert.deepEqual(grouped.sort(), flow.nodes.filter((n) => n.kind !== "repo").map((n) => n.id).sort());
   for (const g of groups) for (const id of g.ids) assert.equal(ix.packages.get(id).ecosystem, g.ecosystem);
   assert.ok(groups.every((g) => g.name && g.ids.length));
+});
+
+// ---- familyFlow ----
+
+test("familyFlow links orgs to families and Diagrid to Dapr families, in repos", () => {
+  const f = familyFlow(ix);
+  assert.deepEqual(f.nodes.map((n) => [n.kind, n.id]), [
+    ["org", "org:o1"], ["org", "org:o2"],
+    ["diagrid", "family:Diagrid Python"],
+    ["dapr", "family:Dapr .NET"], ["dapr", "family:Dapr Agents"], ["dapr", "family:Dapr Python"]]);
+  const v = (s, t) => f.links.find((l) => l.source === s && l.target === t)?.value;
+  assert.equal(v("org:o1", "family:Diagrid Python"), 1);
+  assert.equal(v("org:o1", "family:Dapr .NET"), 1);
+  assert.equal(v("org:o2", "family:Dapr .NET"), 1);
+  assert.equal(v("family:Diagrid Python", "family:Dapr Python"), 1);
+});
+test("familyFlow family nodes carry a short name that is unique within a column", () => {
+  {
+    const f = familyFlow(ix);
+    const families = f.nodes.filter((n) => n.family);
+    assert.ok(families.length);
+    for (const n of families) assert.equal(n.short, n.label.replace(/^(Dapr|Diagrid) /, ""));
+    for (const kind of ["diagrid", "dapr"]) {
+      const shorts = families.filter((n) => n.kind === kind).map((n) => n.short);
+      assert.equal(new Set(shorts).size, shorts.length);
+    }
+    assert.ok(f.nodes.filter((n) => n.kind === "org").every((n) => n.short === undefined));
+  }
+});
+test("familyFlow reaches Dapr families through Diagrid packages", () => {
+  const f = familyFlow(ix);
+  assert.equal(f.links.find((l) => l.source === "family:Diagrid Python" && l.target === "family:Dapr Agents")?.value, 1);
+});
+test("familyFlow empty under an npm-only filter", () => {
+  assert.deepEqual(familyFlow(ix, { ecosystems: ["npm"] }), { nodes: [], links: [] });
+});
+test("familyFlow nodes carry direct package and repo counts", () => {
+  const n = (id) => familyFlow(ix).nodes.find((x) => x.id === id);
+  assert.deepEqual([n("family:Dapr .NET").packages, n("family:Dapr .NET").repos], [1, 2]);
+  assert.deepEqual([n("org:o1").packages, n("org:o1").repos], [undefined, 3]);
+  assert.equal(n("family:Diagrid Python").ecosystem, "pypi");
+});
+
+test("familyFlow explains a Dapr family reached only through a Diagrid package", () => {
+  const pkg = (eco, name, category, family) => ({ id: `pkg:${eco}/${name}`, ecosystem: eco, name, category, family });
+  const use = (repo, p, direct) => ({ repo, package: p, version: "1.0", versionSpec: null, direct, source: "sbom" });
+  const only = buildIndex({
+    generatedAt: "2026-12-15T00:00:00Z",
+    orgs: ["o1"],
+    repos: [{ id: "o1/a", org: "o1", url: "https://github.com/o1/a", language: "Python", ref: "main", sha: "a", status: "ok" }],
+    packages: [pkg("pypi", "diagrid", "diagrid", "Diagrid Python"), pkg("pypi", "dapr-agents", "dapr", "Dapr Agents")],
+    uses: [use("o1/a", "pkg:pypi/diagrid", true), use("o1/a", "pkg:pypi/dapr-agents", false)],
+    links: [{ repo: null, from: "pkg:pypi/diagrid", fromVersion: "1.0", to: "pkg:pypi/dapr-agents", toVersion: "1.0", source: "deps.dev" }],
+  });
+  const f = familyFlow(only);
+  const node = f.nodes.find((x) => x.id === "family:Dapr Agents");
+  assert.equal(node.kind, "dapr");
+  assert.equal(node.title, "Dapr Agents · used only through Diagrid packages");
+  assert.equal(f.links.some((l) => l.target === node.id && l.source.startsWith("org:")), false);
+  assert.equal(f.links.find((l) => l.target === node.id)?.value, 1);
+  assert.equal(f.nodes.find((x) => x.id === "family:Diagrid Python").title, "Diagrid Python · 1 package · 1 repo");
+});
+test("familyFlow skips the org node and link for a repo without an org", () => {
+  const raw = JSON.parse(JSON.stringify(fixture));
+  for (const r of raw.repos) if (r.id === "o1/b") r.org = null;
+  const f = familyFlow(buildIndex(raw));
+  assert.equal(f.nodes.some((n) => n.id.includes("undefined") || n.id.includes("null")), false);
+  assert.equal(f.nodes.find((n) => n.id === "org:o1").repos, 2);
+  assert.equal(f.nodes.find((n) => n.id === "family:Dapr .NET").repos, 2);
 });

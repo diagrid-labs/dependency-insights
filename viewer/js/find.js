@@ -1,4 +1,6 @@
 // Shared find: matching and listener plumbing. Pure apart from reportMatches.
+import { ecoAllowed } from "./data.js";
+
 export const MIN_FIND = 2;
 export const FIND_PAUSE_MS = 150;
 
@@ -83,6 +85,42 @@ export function reposOfPackages(index, pkgIds) {
 export function litPackages(index, matches) {
   if (!matches) return null;
   return new Set([...matches.packages, ...packagesOfRepos(index, matches.repos)]);
+}
+
+// Matched packages plus the packages that a matched repo uses directly (the Overview counts direct uses only).
+// Null when there is no find.
+export function litPackagesDirect(index, matches) {
+  if (!matches) return null;
+  const out = new Set(matches.packages);
+  for (const repo of matches.repos) for (const u of index.usesByRepo.get(repo) || []) if (u.direct) out.add(u.package);
+  return out;
+}
+
+// Family-flow nodes ({ id, kind, family?, org? }) the matches name: a family node when a matched package belongs
+// to it or a matched repo uses one of its packages directly; an org node when it holds a matched repo.
+// Null when there is no find.
+export function familyFindSet(index, matches, nodes, { ecosystems = null } = {}) {
+  if (!matches) return null;
+  const allowed = ecoAllowed(ecosystems);
+  const families = new Set();
+  const orgs = new Set();
+  for (const id of matches.packages) {
+    const family = index.packages.get(id)?.family;
+    if (family) families.add(family);
+  }
+  for (const repo of matches.repos) {
+    const org = index.repos.get(repo)?.org;
+    if (org != null) orgs.add(org);
+    for (const u of index.usesByRepo.get(repo) || []) {
+      const pkg = u.direct ? index.packages.get(u.package) : null;
+      if (pkg?.family && allowed(pkg.ecosystem)) families.add(pkg.family);
+    }
+  }
+  const out = new Set();
+  for (const n of nodes) {
+    if (n.kind === "org" ? orgs.has(n.org) : families.has(n.family)) out.add(n.id);
+  }
+  return out;
 }
 
 // Matched repos plus the repos that use a matched package. Null when there is no find.

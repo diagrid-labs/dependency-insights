@@ -1,13 +1,13 @@
 // Pure data functions for the views built on the index. No DOM.
-//   Overview, Repos, Reuse   landscapeTree, fingerprints, reuseBuckets, sharedCore
+//   Overview, Repos, Reuse   languageCounts, fingerprints, reuseBuckets, sharedCore
 //   Dapr tab                 circleData
 //   Diagrid and Dapr chains  chainFlow, diagridFlow
+//   Overview family flow     familyFlow
 //   Versions views           versionSpread
 import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
 import { DAPR_FAMILIES, ECOSYSTEM_ORDER } from "./palette.js";
 import { pkgLabel, ECOSYSTEM_NAMES } from "./labels.js";
 
-const CATEGORY_ORDER = ["diagrid", "dapr", "external"];
 const lower = (s) => s.toLowerCase();
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -25,29 +25,31 @@ function packageRepoCounts(index, ecosystems) {
 
 const byCountThenName = (a, b) => b.repoCount - a.repoCount || cmp(lower(a.name), lower(b.name));
 
-export function landscapeTree(index, { ecosystems = null } = {}) {
-  const ecoMap = new Map();
-  for (const { pkg, repoCount } of packageRepoCounts(index, ecosystems)) {
-    if (!ecoMap.has(pkg.ecosystem)) ecoMap.set(pkg.ecosystem, new Map());
-    const cats = ecoMap.get(pkg.ecosystem);
-    if (!cats.has(pkg.category)) cats.set(pkg.category, []);
-    cats.get(pkg.category).push({
-      id: pkg.id, name: pkg.name, family: pkg.family ?? null, category: pkg.category, ecosystem: pkg.ecosystem, value: repoCount,
-    });
+// Direct Dapr and Diagrid use per language: distinct packages, distinct repos using them directly,
+// and the families of the packages. Rows follow ECOSYSTEM_ORDER; a language with neither is left out.
+export function languageCounts(index, { ecosystems = null } = {}) {
+  const allowed = ecoAllowed(ecosystems);
+  const cells = new Map();
+  for (const [repo, uses] of index.usesByRepo) {
+    for (const u of uses) {
+      if (!u.direct) continue;
+      const pkg = index.packages.get(u.package);
+      if (!pkg || (pkg.category !== "dapr" && pkg.category !== "diagrid") || !allowed(pkg.ecosystem)) continue;
+      const key = `${pkg.ecosystem}\0${pkg.category}`;
+      if (!cells.has(key)) cells.set(key, { packages: new Set(), repos: new Set(), families: new Set() });
+      const c = cells.get(key);
+      c.packages.add(pkg.id);
+      c.repos.add(repo);
+      if (pkg.family) c.families.add(pkg.family);
+    }
   }
-  const children = [...ecoMap]
-    .map(([eco, cats]) => ({
-      name: eco,
-      children: [...cats]
-        .map(([cat, leaves]) => ({
-          name: cat,
-          category: cat,
-          children: leaves.sort((a, b) => b.value - a.value || cmp(lower(a.name), lower(b.name))),
-        }))
-        .sort((a, b) => (CATEGORY_ORDER.indexOf(a.category) + 1 || 9) - (CATEGORY_ORDER.indexOf(b.category) + 1 || 9)),
-    }))
-    .sort((a, b) => cmp(a.name, b.name));
-  return { name: "all", children };
+  const cell = (eco, cat) => {
+    const c = cells.get(`${eco}\0${cat}`);
+    return { packages: c ? c.packages.size : 0, repos: c ? c.repos.size : 0, families: c ? [...c.families].sort() : [] };
+  };
+  return ECOSYSTEM_ORDER
+    .map((ecosystem) => ({ ecosystem, name: ECOSYSTEM_NAMES[ecosystem] ?? ecosystem, dapr: cell(ecosystem, "dapr"), diagrid: cell(ecosystem, "diagrid") }))
+    .filter((r) => r.dapr.packages > 0 || r.diagrid.packages > 0);
 }
 
 export function fingerprints(index, { ecosystems = null } = {}) {
@@ -213,6 +215,75 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
   const links = [...linkValues].map(([key, value]) => {
     const [source, target] = key.split("\0");
     return { source, target, value };
+  }).sort((a, b) => order.get(a.source) - order.get(b.source) || order.get(a.target) - order.get(b.target));
+  return { nodes, links };
+}
+
+// Sankey data for the Overview: orgs -> Diagrid families -> Dapr families, in distinct repos. An org links to a
+// family for its repos that use a package of it directly. A Diagrid family links to a Dapr family for repos whose
+// direct use of a Diagrid package reaches a Dapr package of that family (one hop of dependenciesOf, as chainFlow).
+// Node counts (`packages`, `repos`) are direct uses; org nodes have `repos` only. Every node has a hover `title`;
+// a family reached only through a Diagrid package (no direct use) says so instead of showing zero counts.
+export function familyFlow(index, { ecosystems = null } = {}) {
+  const allowed = ecoAllowed(ecosystems);
+  const families = new Map(); // node id -> node under construction
+  const orgs = new Map();
+  const linkRepos = new Map(); // "source\0target" -> Set of repos
+  const touch = (pkg) => {
+    const id = `family:${pkg.family}`;
+    if (!families.has(id)) {
+      families.set(id, { id, kind: pkg.category, label: pkg.family, family: pkg.family, ecosystem: pkg.ecosystem, packages: new Set(), repos: new Set() });
+    }
+    return families.get(id);
+  };
+  const link = (source, target, repo) => {
+    const key = `${source}\0${target}`;
+    if (!linkRepos.has(key)) linkRepos.set(key, new Set());
+    linkRepos.get(key).add(repo);
+  };
+  const ours = (pkg) => pkg && (pkg.category === "dapr" || pkg.category === "diagrid") && pkg.family && allowed(pkg.ecosystem);
+  for (const [repo, uses] of index.usesByRepo) {
+    const org = index.repos.get(repo)?.org;
+    const orgId = org != null ? `org:${org}` : null;
+    const diagrid = [];
+    for (const u of uses) {
+      const pkg = u.direct ? index.packages.get(u.package) : null;
+      if (!ours(pkg)) continue;
+      const node = touch(pkg);
+      node.packages.add(pkg.id);
+      node.repos.add(repo);
+      if (orgId != null) {
+        if (!orgs.has(orgId)) orgs.set(orgId, { id: orgId, kind: "org", label: org, org, repos: new Set() });
+        orgs.get(orgId).repos.add(repo);
+        link(orgId, node.id, repo);
+      }
+      if (pkg.category === "diagrid") diagrid.push(pkg);
+    }
+    for (const pkg of diagrid) {
+      for (const dep of dependenciesOf(index, repo, pkg.id, { ecosystems })) {
+        const target = dep.category === "dapr" ? index.packages.get(dep.package) : null;
+        if (ours(target)) link(`family:${pkg.family}`, touch(target).id, repo);
+      }
+    }
+  }
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const rank = { org: 0, diagrid: 1, dapr: 2 };
+  const nodes = [...orgs.values(), ...families.values()]
+    .map((n) => {
+      if (n.kind === "org") {
+        return { id: n.id, kind: n.kind, label: n.label, org: n.org, repos: n.repos.size,
+          title: `${n.label} · ${plural(n.repos.size, "repo", "repos")}` };
+      }
+      const title = n.repos.size === 0
+        ? `${n.label} · used only through Diagrid packages`
+        : `${n.label} · ${plural(n.packages.size, "package", "packages")} · ${plural(n.repos.size, "repo", "repos")}`;
+      return { id: n.id, kind: n.kind, label: n.label, short: n.label.replace(/^(Dapr|Diagrid) /, ""), family: n.family, ecosystem: n.ecosystem, packages: n.packages.size, repos: n.repos.size, title };
+    })
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
+  const order = new Map(nodes.map((n, i) => [n.id, i]));
+  const links = [...linkRepos].map(([key, repos]) => {
+    const [source, target] = key.split("\0");
+    return { source, target, value: repos.size };
   }).sort((a, b) => order.get(a.source) - order.get(b.source) || order.get(a.target) - order.get(b.target));
   return { nodes, links };
 }

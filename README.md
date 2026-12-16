@@ -62,7 +62,7 @@ python -m http.server
 
 Open `http://localhost:8000/viewer/`. The viewer has ten views:
 
-- **Overview**: totals, a zoomable landscape of packed circles (ecosystem, then category, then package), the most used Diagrid and Dapr packages, and a table of which repos use them.
+- **Overview**: totals, then two charts and a table. The bars put Dapr and Diagrid packages side by side per language (bar length is the number of packages used directly, the label gives packages and repos); select a language to open that tab's chain filtered to it. The family flow runs from orgs to Diagrid families to the Dapr families they build on, counted in repos; select a Dapr family to open the Dapr chain filtered to it, or a Diagrid family to open the Diagrid chain filtered to its language. Both charts respond to find. Below them are the most used Diagrid and Dapr packages and a table of which repos use them.
 - **Dapr**: how repos use Dapr packages. Four sub-views:
   - **Chain** (the default): repos on the left, the Dapr packages they use in the middle, and the Dapr packages those bring in on the right, in a second shade of blue. A family filter narrows it to one package family.
   - **Clusters**: each package family is a circle of packages, with the repos placed between the families they use. If the layout module can't load, the packages fall back to a grouped layout.
