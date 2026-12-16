@@ -183,7 +183,7 @@ function legend(flow, words) {
 //                 so that their labels do not touch
 export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, fileName = "chain", words = {}, nodeGap = NODE_GAP }) {
   const figure = h("figure", { class: "chord sankey" },
-    h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Click one to keep it selected, double-click to open it."));
+    h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
   // The export reads the flow, not the chart, so it works before the chart library has loaded.
   let selected = null;

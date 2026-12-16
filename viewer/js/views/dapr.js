@@ -186,7 +186,7 @@ function clustersView(state, index, body, opts) {
 
 function circleView(state, index, body, opts) {
   const data = circleData(index, opts);
-  const box = diagramBox("Hover a repo or package to highlight its lines. Click one to keep it selected, double-click to open it.");
+  const box = diagramBox("Hover a repo or package to highlight its lines. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens.");
   body.append(h("p", { class: "muted" },
     "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses."),
   box.figure, box.status, circleLegend(data));

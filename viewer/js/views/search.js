@@ -25,10 +25,12 @@ function renderResults(out, state, index) {
   const file = exportFile(results);
   const bar = exportBar({
     exportLabel: "Export",
-    get: () => file && {
-      ...file,
+    get: () => ({
+      filename: "repos.txt",
+      type: "text/plain",
+      text: file?.text ?? null,
       summary: "Export downloads repos.txt with one repo URL per line.",
-    },
+    }),
   });
   out.replaceChildren(
     h("div", { class: "result-head" },

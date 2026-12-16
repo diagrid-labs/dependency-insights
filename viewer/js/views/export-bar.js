@@ -37,7 +37,9 @@ export function exportBar({ get, exportLabel = "Export CSV" }) {
     const empty = f?.text == null;
     exportBtn.disabled = empty;
     copyBtn.disabled = empty;
-    summary.textContent = note || f?.summary || "";
+    const text = note || f?.summary || "";
+    summary.textContent = text;
+    summary.title = text;
   }
 
   const el = h("span", { class: "export-bar" }, exportBtn, copyBtn, summary);

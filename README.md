@@ -94,7 +94,7 @@ The top bar has a find box on Overview, Dapr, Diagrid, Repos, Reuse, Graph and O
 
 ### Select, drill down, export
 
-Click a node in the Dapr and Diagrid chains, the Overview family flow, Clusters, Circle or Network to select it: it and its connections stay highlighted. Click it again, click empty space or press Esc to clear. Double-click (or Shift+Enter) to drill down: a repo opens the Repo page, a package opens the Package page, and on the Overview a family opens its chain. Graph and Orbit keep their click to expand or re-centre.
+Click a node in the Dapr and Diagrid chains, the Overview family flow, Clusters, Circle or Network to select it: it and its connections stay highlighted. Click it again, click empty space or press Esc to clear. Double-click to drill down in any of them, or press Shift+Enter on a focused node in the chains, the family flow and Circle: a repo opens the Repo page, a package opens the Package page, and on the Overview a family opens its chain. Graph and Orbit keep their click to expand or re-centre.
 
 The Dapr and Diagrid chains, the Overview family flow and both Versions tables have **Export CSV** and **Copy** buttons. They take the selection if there is one, otherwise only what find highlights, otherwise everything shown. The ecosystem, indirect and family filters always apply. The line next to the buttons says what you will get. Copy puts the same CSV on the clipboard. The Export (repo URLs) on Search has a Copy button too.
 
@@ -103,7 +103,7 @@ The Dapr and Diagrid chains, the Overview family flow and both Versions tables h
 | Chains and family flow | `from_id, from_name, from_type, to_id, to_name, to_type, repos` | link |
 | Versions | `package_id, package_name, family, repo, version, version_spec` | dot (an unpinned use has an empty `version` and the range in `version_spec`) |
 
-A value that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheets read it as text.
+A value that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so spreadsheets read it as text.
 
 ## Package families
 
