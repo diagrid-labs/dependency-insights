@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { chainFlow } from "../js/insights.js";
-import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainRows, chainExport, litBuckets, versionsLit, dotKey } from "../js/find.js";
+import { chainFlow, versionSpread } from "../js/insights.js";
+import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainRows, chainExport, litBuckets, versionsLit, dotKey, versionRows, versionsExport } from "../js/find.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -151,4 +151,38 @@ test("chainExport exports the selection, then the find, then everything", () => 
   const all = chainExport(f, { fileName: "dapr-chain" });
   assert.equal(all.filename, "dapr-chain.csv");
   assert.ok(all.text);
+});
+
+const miniVersions = buildIndex({
+  repos: [{ id: "o/a", org: "o" }, { id: "o/b", org: "o" }],
+  packages: [{ id: "pkg:npm/x", ecosystem: "npm", name: "x", category: "dapr", family: "Dapr JS" }],
+  uses: [
+    { repo: "o/a", package: "pkg:npm/x", version: "1.0", versionSpec: null, direct: true, source: "sbom" },
+    { repo: "o/b", package: "pkg:npm/x", version: null, versionSpec: "^1", direct: true, source: "sbom" },
+  ],
+  links: [],
+});
+const miniRows = versionSpread(miniVersions, { category: "dapr" });
+test("versionRows has one row per dot and keeps the unpinned range", () => {
+  assert.deepEqual(versionRows(miniRows), [
+    ["pkg:npm/x", "x", "Dapr JS", "o/b", "", "^1"],
+    ["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0", ""],
+  ]);
+});
+test("versionRows keeps only lit dots under find", () => {
+  const lit = versionsLit(miniRows, findMatches(miniVersions, "o/a"));
+  assert.deepEqual(versionRows(miniRows, lit), [["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0", ""]]);
+});
+test("versionsExport summarises, names the file and disables when empty", () => {
+  const all = versionsExport(miniRows, null, { fileName: "dapr-versions" });
+  assert.equal(all.filename, "dapr-versions.csv");
+  assert.equal(all.summary, "2 rows shown");
+  assert.ok(all.text.startsWith("package_id,package_name,family,repo,version,version_spec\r\n"));
+  const lit = versionsLit(miniRows, findMatches(miniVersions, "o/a"));
+  const one = versionsExport(miniRows, lit, { findText: "o/a", fileName: "dapr-versions" });
+  assert.equal(one.summary, '1 row: find "o/a"');
+  const none = versionsExport(miniRows, versionsLit(miniRows, findMatches(miniVersions, "zzzz")), { findText: "zzzz", fileName: "dapr-versions" });
+  assert.equal(none.text, null);
+  assert.equal(none.summary, '0 rows: find "zzzz"');
+  assert.equal(versionsExport([], null, { fileName: "x" }).text, null);
 });

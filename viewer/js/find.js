@@ -238,3 +238,28 @@ export function versionsLit(rows, matches) {
   }
   return { rows: litRows, dots: litDots, count: packages + repos.size };
 }
+
+const VERSIONS_HEADER = ["package_id", "package_name", "family", "repo", "version", "version_spec"];
+
+// CSV rows [package_id, package_name, family, repo, version, version_spec] for the dots of `rows`, in the order
+// given (the order the table draws them). An unpinned dot has an empty version and its range in version_spec.
+// With `lit` (a versionsLit result) only lit dots are kept. `nameOf` gives the name the table shows for a row.
+export function versionRows(rows, lit = null, nameOf = (r) => r.name) {
+  const out = [];
+  for (const row of rows) {
+    for (const d of row.dots) {
+      if (lit && !lit.dots.has(dotKey(row.id, d.repo, d.version))) continue;
+      out.push([row.id, nameOf(row), row.family ?? "", d.repo, d.version ?? "", d.version == null ? (d.spec ?? "") : ""]);
+    }
+  }
+  return out;
+}
+
+// What a Versions view exports: the lit dots under a find, otherwise every dot shown. `text` is null when
+// there is nothing to export, so that the buttons stay disabled while the summary still says why.
+export function versionsExport(rows, lit = null, { findText = "", fileName = "versions", nameOf } = {}) {
+  const data = versionRows(rows, lit, nameOf);
+  const noun = `${data.length} ${data.length === 1 ? "row" : "rows"}`;
+  const summary = lit ? `${noun}: find "${findText}"` : `${noun} shown`;
+  return { filename: `${fileName}.csv`, type: "text/csv", summary, text: data.length ? toCsv(VERSIONS_HEADER, data) : null };
+}
