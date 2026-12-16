@@ -31,6 +31,17 @@ export function ecoValue(checked, all) {
   return sorted;
 }
 
+// Whether every ecosystem, some of them or none is checked, for the select-all box.
+export function allChecked(checked, all) {
+  if (checked.length === 0) return "none";
+  return checked.length === all.length ? "all" : "some";
+}
+
+// The ecosystems a click on the select-all box selects: nothing when everything was on, everything otherwise.
+export function toggleAllValue(state, all) {
+  return state === "all" ? [] : [...all];
+}
+
 export function checkedCategories(cat) {
   if (cat == null) return [...CATEGORIES];
   const set = new Set(cat);
@@ -42,6 +53,24 @@ export function catValue(checked) {
   const set = new Set(checked);
   const sorted = CATEGORIES.filter((c) => set.has(c));
   return sorted.length === CATEGORIES.length ? null : sorted;
+}
+
+// The connection range in the URL ("<start>-<end>"), clamped into `span` and ordered. Null when it
+// cannot be read or when it covers the whole span, which is the same as no filter.
+export function parseConn(text, span) {
+  const m = /^(\d+)-(\d+)$/.exec(String(text ?? "").trim());
+  if (!m) return null;
+  const clamp = (n) => Math.min(Math.max(n, span.min), span.max);
+  const a = clamp(Number(m[1]));
+  const b = clamp(Number(m[2]));
+  const range = { min: Math.min(a, b), max: Math.max(a, b) };
+  return formatConn(range, span) === null ? null : range;
+}
+
+// The URL value for a range: null when it covers the whole span, so the key is left out.
+export function formatConn(range, span) {
+  if (!range || (range.min <= span.min && range.max >= span.max)) return null;
+  return `${range.min}-${range.max}`;
 }
 
 export function toggle(list, item, on) {

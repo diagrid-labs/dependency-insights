@@ -2,7 +2,7 @@
 // repos, with a row-local axis of its versions (equal spacing, unpinned first). A dot is one repo at
 // one version. Dots on the row's newest version are filled and the rest are rings, so laggards stand out.
 import { versionSpread } from "../insights.js";
-import { DAPR_FAMILIES } from "../palette.js";
+import { DAPR_FAMILIES, ecosystemColour } from "../palette.js";
 import { format } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
@@ -39,7 +39,8 @@ function rowView(row, state, newest, label, drawn) {
   const axis = h("ol", { class: "vs-axis", style: `--vs-n:${row.versions.length}`, "aria-label": `Versions of ${label.text}` }, columns);
   // When the axis is wider than the screen it scrolls on its own, starting at the newest version.
   requestAnimationFrame(() => { axis.scrollLeft = axis.scrollWidth; });
-  const el = h("div", { class: "vs-row" },
+  // The dot colour is the package's language; filled against hollow still means newest against older.
+  const el = h("div", { class: "vs-row", style: `--vs-colour:${ecosystemColour(row.ecosystem)}` },
     h("div", { class: "vs-name" },
       h("a", { href: format({ view: "package", pkg: row.id, eco: state.eco }), title: label.title }, label.text),
       h("span", { class: "muted" }, ` ${countLabel(repos)}`)),
@@ -80,7 +81,8 @@ export function versionsView(state, index, body, { category }) {
       + "versions are spaced evenly within the row, and unpinned uses come first. Select a dot to open the repo."),
     h("div", { class: `legend vs-${category}`, role: "group", "aria-label": "Dot key" },
       h("span", {}, h("span", { class: "vs-dot", "aria-hidden": "true" }), "Newest version in the row"),
-      h("span", {}, h("span", { class: "vs-dot older", "aria-hidden": "true" }), "Older version")),
+      h("span", {}, h("span", { class: "vs-dot older", "aria-hidden": "true" }), "Older version"),
+      h("span", { class: "muted" }, "A dot takes the colour of the package's language.")),
     h("div", { class: `vs vs-${category}` }, order.map((key) => h("section", {},
       key ? h("h3", { class: "vs-family" }, key) : null,
       groups.get(key).map((row) => rowView(row, state, newestOf(row), pkgLabel(index.packages.get(row.id)), drawn))))));

@@ -141,6 +141,31 @@ export function circleData(index, opts = {}) {
   };
 }
 
+// How many distinct packages each repo of a circleData result joins.
+function connectionCounts(data) {
+  const counts = new Map(data.repos.map((r) => [r.id, new Set()]));
+  for (const [repo, pkg] of data.lines) counts.get(repo)?.add(pkg);
+  return new Map([...counts].map(([id, pkgs]) => [id, pkgs.size]));
+}
+
+// The range the Circle's connection filter spans: 1 to the busiest repo's count, 1 to 1 when empty.
+export function connectionSpan(data) {
+  const counts = [...connectionCounts(data).values()];
+  return { min: 1, max: counts.length ? Math.max(...counts) : 1 };
+}
+
+// A circleData result with only the repos whose connection count is within `range` (inclusive), only
+// their lines, and only the packages those lines still reach. A null range changes nothing.
+export function filterByConnections(data, range) {
+  if (!range) return data;
+  const counts = connectionCounts(data);
+  const repos = data.repos.filter((r) => counts.get(r.id) >= range.min && counts.get(r.id) <= range.max);
+  const keep = new Set(repos.map((r) => r.id));
+  const lines = data.lines.filter(([repo]) => keep.has(repo));
+  const reached = new Set(lines.map(([, pkg]) => pkg));
+  return { repos, packages: data.packages.filter((p) => reached.has(p.id)), lines };
+}
+
 // Sankey data for the Diagrid and Dapr chains. A repo uses a middle-column package (of `category`)
 // directly, or indirectly too when `indirect`. Each middle package links on to the packages it depends
 // on at the version the repo uses (one hop of dependenciesOf), so a link is added once per repo.
@@ -203,11 +228,14 @@ export function chainFlow(index, { category, ecosystems = null, indirect = false
   };
   const rank = { repo: 0, diagrid: 1, dapr: 1, via: 2, external: 3, more: 4 };
   if (!daprChain) rank.dapr = 2;
-  // Package nodes also carry the language tag of Dapr and Diagrid packages, their drawn text and the full tooltip text.
+  // Package nodes also carry the language tag of Dapr and Diagrid packages, their drawn text, the full
+  // tooltip text and their ecosystem, which is what the chain colours its links by. Repo nodes and the
+  // folded "more" node have no ecosystem: "more" stands for packages of several.
   const extra = (id, kind) => {
     if (kind === "repo" || kind === "more") return {};
-    const { tag, text, title } = pkgLabel(index.packages.get(kind === "via" ? id.slice(4) : id));
-    return { tag, text, title };
+    const pkg = index.packages.get(kind === "via" ? id.slice(4) : id);
+    const { tag, text, title } = pkgLabel(pkg);
+    return { tag, text, title, ecosystem: pkg.ecosystem };
   };
   const nodes = [...kinds].map(([id, kind]) => ({ id, kind, label: labelOf(id, kind), ...extra(id, kind) }))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || cmp(lower(a.label), lower(b.label)) || cmp(a.id, b.id));
@@ -326,7 +354,7 @@ export function versionSpread(index, { category, ecosystems = null, indirect = f
     const versions = [...new Set(dots.map((d) => d.version))]
       .sort((a, b) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : compareVersions(a, b)));
     dots.sort((a, b) => versions.indexOf(a.version) - versions.indexOf(b.version) || cmp(a.repo, b.repo));
-    rows.push({ id: pkg.id, name: pkg.name, family: pkg.family ?? null, versions, dots });
+    rows.push({ id: pkg.id, name: pkg.name, family: pkg.family ?? null, ecosystem: pkg.ecosystem, versions, dots });
   }
   const repoCount = (r) => new Set(r.dots.map((d) => d.repo)).size;
   return rows.sort((a, b) => repoCount(b) - repoCount(a) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id));

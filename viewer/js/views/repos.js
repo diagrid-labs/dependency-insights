@@ -3,7 +3,7 @@
 // it sets the length of the whole bar and the ecosystem segments split that length in proportion.
 import { loadD3 } from "../d3.js";
 import { fingerprints } from "../insights.js";
-import { ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS, slotFor, colourVar } from "../palette.js";
+import { ECOSYSTEM_ORDER, ecosystemColour } from "../palette.js";
 import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
@@ -12,8 +12,6 @@ import { withChart } from "./with-chart.js";
 
 const BAR_HEIGHT = 14;
 const GAP = 2;
-
-const ecoColour = (eco) => colourVar(slotFor(eco, ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS));
 
 // Ecosystems in palette order first, then any others alphabetically.
 function ecoSegments(byEcosystem) {
@@ -44,7 +42,7 @@ function drawBars(d3, list, rows, log) {
       .attr("aria-label", segs.map((s) => `${s.eco} ${s.n}`).join(", "));
     svg.selectAll("rect").data(placed).join("rect")
       .attr("x", (d) => d.x0).attr("y", 0).attr("width", (d) => d.w).attr("height", BAR_HEIGHT)
-      .style("fill", (d) => ecoColour(d.eco))
+      .style("fill", (d) => ecosystemColour(d.eco))
       .selectAll("title").data((d) => [d]).join("title")
       .text((d) => `${d.eco}: ${countLabel(d.n, "package", "packages")}`);
   });
@@ -61,7 +59,7 @@ export function render(view, state, index, root) {
       onchange: (e) => { location.hash = format({ ...parse(location.hash), log: e.target.checked }); },
     }), "Log scale");
   const legend = h("div", { class: "legend" },
-    legendEcos.map((e) => h("span", {}, h("span", { class: "swatch-fill", style: `background:${ecoColour(e)}`, "aria-hidden": "true" }), e)),
+    legendEcos.map((e) => h("span", {}, h("span", { class: "swatch-fill", style: `background:${ecosystemColour(e)}`, "aria-hidden": "true" }), e)),
     h("span", {}, h("span", { class: "cat cat-diagrid", "aria-hidden": "true" }), "uses Diagrid packages"),
     h("span", {}, h("span", { class: "cat cat-dapr", "aria-hidden": "true" }), "uses Dapr packages"));
 

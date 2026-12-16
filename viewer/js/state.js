@@ -1,6 +1,6 @@
 // URL hash state: pure functions, no DOM.
 const DEFAULTS = { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-  sub: null, family: null, indirect: false, log: false, find: "" };
+  sub: null, family: null, indirect: false, log: false, find: "", conn: null };
 
 const enc = encodeURIComponent;
 const dec = (s) => {
@@ -10,7 +10,7 @@ const list = (s) => (s === "" ? [] : s.split(",").map(dec));
 
 // The keys parse() reads, by how each value is decoded. Only these names are ever written to the result,
 // so a hash can't set any other property.
-const TEXT_KEYS = ["view", "repo", "pkg", "q", "sub", "family", "find"];
+const TEXT_KEYS = ["view", "repo", "pkg", "q", "sub", "family", "find", "conn"];
 const LIST_KEYS = ["eco", "cat", "path"];
 const FLAG_KEYS = ["direct", "indirect", "log"];
 
@@ -36,6 +36,7 @@ export function format(s) {
   if (o.pkg != null) parts.push(`pkg=${enc(o.pkg)}`);
   if (o.sub != null) parts.push(`sub=${enc(o.sub)}`);
   if (o.family != null) parts.push(`family=${enc(o.family)}`);
+  if (o.conn != null) parts.push(`conn=${enc(o.conn)}`);
   if (o.q) parts.push(`q=${enc(o.q)}`);
   if (o.find) parts.push(`find=${enc(o.find)}`);
   if (o.eco != null) parts.push(`eco=${o.eco.map(enc).join(",")}`);
