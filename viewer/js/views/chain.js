@@ -7,7 +7,7 @@ import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
 import { chainExport, chainFindSet, chainNodeName, findMatches, onFind, reportMatches } from "../find.js";
-import { clickTracker } from "../select.js";
+import { clickTracker, onEscape } from "../select.js";
 import { exportBar } from "./export-bar.js";
 import { withChart } from "./with-chart.js";
 
@@ -205,10 +205,9 @@ export function chainView(body, flow, state, index, { intro, ariaLabel, what, op
   setFind(state.find);
   const offFind = onFind(setFind);
   // Esc clears the selection from anywhere on the page.
-  const onKey = (event) => { if (event.key === "Escape" && selected) select(null); };
-  document.addEventListener("keydown", onKey);
+  const offEscape = onEscape(() => { if (selected) select(null); });
   const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
     apply = drawSankey(libs, figure, flow, state, status, ariaLabel, { getFind: () => findSet, getSelected: () => selected, select }, open, words, nodeGap);
   });
-  return () => { offFind(); document.removeEventListener("keydown", onKey); stop(); };
+  return () => { offFind(); offEscape(); stop(); };
 }

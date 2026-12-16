@@ -15,3 +15,10 @@ export function clickTracker(now = () => Date.now()) {
     return double ? "double" : "single";
   };
 }
+
+// Calls fn when Esc is pressed anywhere on the page. Returns the function that removes the listener.
+export function onEscape(fn, doc = document) {
+  const onKey = (event) => { if (event.key === "Escape") fn(event); };
+  doc.addEventListener("keydown", onKey);
+  return () => doc.removeEventListener("keydown", onKey);
+}

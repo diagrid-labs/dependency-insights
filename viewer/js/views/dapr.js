@@ -15,7 +15,7 @@ import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize, fitLabels, pkgLabel } from "../labels.js";
 import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
-import { clickTracker } from "../select.js";
+import { clickTracker, onEscape } from "../select.js";
 import { withChart } from "./with-chart.js";
 import { networkView, swatchLegend } from "./network.js";
 
@@ -206,12 +206,11 @@ function circleView(state, index, body, opts) {
   setFind(state.find);
   const offFind = onFind(setFind);
   // Esc clears the selection from anywhere on the page.
-  const onKey = (event) => { if (event.key === "Escape" && selected) select(null); };
-  document.addEventListener("keydown", onKey);
+  const offEscape = onEscape(() => { if (selected) select(null); });
   const stop = withD3(box.figure, "circle", (d3) => {
     apply = drawCircle(d3, box.figure, data, state, box.status, { getFind: () => findSet, getSelected: () => selected, select });
   });
-  return () => { offFind(); document.removeEventListener("keydown", onKey); stop(); };
+  return () => { offFind(); offEscape(); stop(); };
 }
 
 // ---- Chain ----
