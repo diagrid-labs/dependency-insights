@@ -6,8 +6,7 @@ import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
 import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
-import { chainFindSet, chainNodeName, chainPathLinks, chainRows, findMatches, onFind, reportMatches } from "../find.js";
-import { toCsv, fileSlug } from "../csv.js";
+import { chainExport, chainFindSet, chainNodeName, findMatches, onFind, reportMatches } from "../find.js";
 import { clickTracker } from "../select.js";
 import { exportBar } from "./export-bar.js";
 import { withChart } from "./with-chart.js";
@@ -119,7 +118,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
   };
   const linkCount = (n) => { const c = new Set(); pathLinks(n, "sourceLinks", c); pathLinks(n, "targetLinks", c); return c.size; };
   const plural = (c) => `${c} ${c === 1 ? "link" : "links"}`;
-  let hovered = false;
+  let hoveredNode = null;
   // At rest the status line names the selection; the hover line replaces it while the pointer is on a node.
   const rest = () => {
     const n = byId.get(getSelected());
@@ -127,11 +126,11 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
     status.textContent = n ? `Selected: ${chainNodeName(n)} (${plural(linkCount(n))}).${openable(n) ? " Double-click to open." : ""}` : "";
   };
   const enter = (event, n) => {
-    hovered = true;
+    hoveredNode = n;
     const count = light(new Set([n.id]));
     status.textContent = `${fullOf(n)}: ${nounOf(n)}, ${plural(count)}`;
   };
-  const leave = () => { hovered = false; rest(); };
+  const leave = () => { hoveredNode = null; rest(); };
   const go = (n) => {
     if (!openable(n)) return;
     if (open) {
@@ -144,8 +143,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
       : format({ view: "package", pkg: n.kind === "via" ? n.id.slice(4) : n.id, eco: state.eco });
   };
   const clicks = clickTracker();
-  // A choice takes over from the hover of the same node, so that the selection shows at once.
-  const choose = (id) => { hovered = false; select(id); };
+  const choose = (id) => select(id);
   const toggle = (n) => choose(getSelected() === n.id ? null : n.id);
   nodes.on("mouseenter focus", enter).on("mouseleave blur", leave)
     .on("click", (event, n) => {
@@ -157,10 +155,10 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
       if (event.key === "Enter" && event.shiftKey) { event.preventDefault(); go(n); }
       else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(n.id); }
     });
-  svg.on("click", () => choose(null))
-    .on("keydown", (event) => { if (event.key === "Escape") choose(null); });
-  // A selection made on an earlier draw is kept; the status line follows it.
-  const apply = () => { if (!hovered) rest(); };
+  svg.on("click", () => choose(null));
+  // Hover wins while the pointer is on a node, unless that node is the selection (then the selection line
+  // reads better). A selection made on an earlier draw is kept; the status line follows it.
+  const apply = () => { if (hoveredNode && hoveredNode.id !== getSelected()) enter(null, hoveredNode); else rest(); };
   apply();
   return apply;
 }
@@ -193,25 +191,7 @@ export function chainView(body, flow, state, index, { intro, ariaLabel, what, op
   let findText = "";
   let apply = null;
   const bar = exportBar({
-    get: () => {
-      const node = selected && flow.nodes.find((n) => n.id === selected);
-      let idx = null;
-      let summary;
-      let suffix = "";
-      if (node) {
-        idx = chainPathLinks(flow, new Set([node.id]));
-        summary = `${idx.size} ${idx.size === 1 ? "link" : "links"}: selection ${chainNodeName(node)}`;
-        suffix = `-${fileSlug(chainNodeName(node))}`;
-      } else if (findSet) {
-        idx = chainPathLinks(flow, findSet);
-        summary = `${idx.size} ${idx.size === 1 ? "link" : "links"}: find "${findText}"`;
-      } else {
-        summary = `${flow.links.length} ${flow.links.length === 1 ? "link" : "links"} shown`;
-      }
-      const rows = chainRows(flow, idx);
-      return { filename: `${fileName}${suffix}.csv`, type: "text/csv", summary,
-        text: toCsv(["from_id", "from_name", "from_type", "to_id", "to_name", "to_type", "repos"], rows) };
-    },
+    get: () => chainExport(flow, { selected, findSet, findText, fileName }),
   });
   body.append(h("p", { class: "muted" }, intro), h("div", { class: "chain-export" }, bar.el), figure, status, legend(flow, words));
   const select = (id) => { selected = id; apply?.(); bar.refresh(); };
@@ -224,8 +204,11 @@ export function chainView(body, flow, state, index, { intro, ariaLabel, what, op
   };
   setFind(state.find);
   const offFind = onFind(setFind);
+  // Esc clears the selection from anywhere on the page.
+  const onKey = (event) => { if (event.key === "Escape" && selected) select(null); };
+  document.addEventListener("keydown", onKey);
   const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
     apply = drawSankey(libs, figure, flow, state, status, ariaLabel, { getFind: () => findSet, getSelected: () => selected, select }, open, words, nodeGap);
   });
-  return () => { offFind(); stop(); };
+  return () => { offFind(); document.removeEventListener("keydown", onKey); stop(); };
 }

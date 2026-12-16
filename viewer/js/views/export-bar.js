@@ -1,5 +1,6 @@
 // Export and Copy buttons with a summary line. get() returns
-// { filename, type, text, summary } or null when there is nothing to export.
+// { filename, type, text, summary }. It is null, or has no text, when there is nothing to export: the buttons
+// are then disabled, and the summary of a get() without text is still shown.
 import { h } from "../dom.js";
 import { copyText } from "../csv.js";
 
@@ -16,12 +17,12 @@ export function exportBar({ get, exportLabel = "Export CSV" }) {
   let copiedTimer = null;
   let note = "";
   const summary = h("span", { class: "muted" });
-  const exportBtn = h("button", { type: "button", onclick: () => { const f = get(); if (f) download(f); } }, exportLabel);
+  const exportBtn = h("button", { type: "button", onclick: () => { const f = get(); if (f?.text != null) download(f); } }, exportLabel);
   const copyBtn = h("button", {
     type: "button",
     onclick: async () => {
       const f = get();
-      if (!f) return;
+      if (f?.text == null) return;
       const ok = await copyText(f.text);
       clearTimeout(copiedTimer);
       copyBtn.textContent = ok ? "Copied" : "Copy failed";
@@ -33,8 +34,9 @@ export function exportBar({ get, exportLabel = "Export CSV" }) {
 
   function paint() {
     const f = get();
-    exportBtn.disabled = !f;
-    copyBtn.disabled = !f;
+    const empty = f?.text == null;
+    exportBtn.disabled = empty;
+    copyBtn.disabled = empty;
     summary.textContent = note || f?.summary || "";
   }
 

@@ -1,5 +1,6 @@
 // Shared find: matching and listener plumbing. Pure apart from reportMatches.
 import { ecoAllowed } from "./data.js";
+import { toCsv, fileSlug } from "./csv.js";
 
 export const MIN_FIND = 2;
 export const FIND_PAUSE_MS = 150;
@@ -184,6 +185,30 @@ export function chainRows(flow, linkIdx = null) {
     .filter(({ i }) => linkIdx == null || linkIdx.has(i))
     .sort((a, b) => col(a.s) - col(b.s) || cmp(lower(a.s), lower(b.s)) || cmp(lower(a.t), lower(b.t)) || a.i - b.i)
     .map(({ l, s, t }) => [s.id, chainNodeName(s), s.kind, t.id, chainNodeName(t), t.kind, l.value]);
+}
+
+const CHAIN_HEADER = ["from_id", "from_name", "from_type", "to_id", "to_name", "to_type", "repos"];
+
+// What the chain exports: a selected node wins over a find, a find over the whole chart. `text` is null when
+// there are no links to export, so that the buttons stay disabled while the summary still says why.
+export function chainExport(flow, { selected = null, findSet = null, findText = "", fileName = "chain" } = {}) {
+  const node = selected ? flow.nodes.find((n) => n.id === selected) : null;
+  const plural = (c) => `${c} ${c === 1 ? "link" : "links"}`;
+  let idx = null;
+  let summary;
+  let suffix = "";
+  if (node) {
+    idx = chainPathLinks(flow, new Set([node.id]));
+    summary = `${plural(idx.size)}: selection ${chainNodeName(node)}`;
+    suffix = `-${fileSlug(chainNodeName(node))}`;
+  } else if (findSet) {
+    idx = chainPathLinks(flow, findSet);
+    summary = `${plural(idx.size)}: find "${findText}"`;
+  } else {
+    summary = `${plural(flow.links.length)} shown`;
+  }
+  const rows = chainRows(flow, idx);
+  return { filename: `${fileName}${suffix}.csv`, type: "text/csv", summary, text: rows.length ? toCsv(CHAIN_HEADER, rows) : null };
 }
 
 // Labels of the reuse buckets that hold a package in `lit`. Null when there is no find.

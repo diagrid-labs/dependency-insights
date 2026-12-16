@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
 import { chainFlow } from "../js/insights.js";
-import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainRows, litBuckets, versionsLit, dotKey } from "../js/find.js";
+import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainRows, chainExport, litBuckets, versionsLit, dotKey } from "../js/find.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -135,4 +135,20 @@ test("chainRows uses the path rule without D3", () => {
 test("chainRows with no selection returns every link", () => {
   const f = chainFlow(ix, { category: "dapr" });
   assert.equal(chainRows(f).length, f.links.length);
+});
+test("chainExport has no text when nothing matches, but still says why", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  const none = chainExport(f, { findSet: new Set(), findText: "zzz", fileName: "dapr-chain" });
+  assert.equal(none.text, null);
+  assert.equal(none.summary, '0 links: find "zzz"');
+});
+test("chainExport exports the selection, then the find, then everything", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  const sel = chainExport(f, { selected: "pkg:nuget/dapr.client", findSet: new Set(), fileName: "dapr-chain" });
+  assert.equal(sel.filename, "dapr-chain-dapr.client-.net.csv");
+  assert.match(sel.summary, /^3 links: selection /);
+  assert.ok(sel.text.startsWith("from_id,"));
+  const all = chainExport(f, { fileName: "dapr-chain" });
+  assert.equal(all.filename, "dapr-chain.csv");
+  assert.ok(all.text);
 });
