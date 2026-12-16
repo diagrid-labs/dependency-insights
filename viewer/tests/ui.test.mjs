@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   formatVersions, countLabel, checkedEcosystems, ecoValue, checkedCategories, catValue, toggle, exportFile, debounce,
+  allChecked, toggleAllValue, parseConn, formatConn,
 } from "../js/ui.js";
 
 const ALL = ["cargo", "githubactions", "npm", "nuget"];
@@ -91,4 +92,33 @@ test("selectInColumn drops entries after the column", async () => {
   assert.deepEqual(selectInColumn(["a", "b", "c"], 1, "x"), ["a", "x"]);
   assert.deepEqual(selectInColumn([], 0, "x"), ["x"]);
   assert.deepEqual(selectInColumn(["a"], 1, "b"), ["a", "b"]);
+});
+
+test("allChecked reports all, some or none", () => {
+  assert.equal(allChecked(["cargo", "githubactions", "npm", "nuget"], ALL), "all");
+  assert.equal(allChecked(["nuget"], ALL), "some");
+  assert.equal(allChecked([], ALL), "none");
+});
+
+test("toggleAllValue clears when everything is on and fills otherwise", () => {
+  assert.deepEqual(toggleAllValue("all", ALL), []);
+  assert.deepEqual(toggleAllValue("some", ALL), ALL);
+  assert.deepEqual(toggleAllValue("none", ALL), ALL);
+});
+
+const SPAN = { min: 1, max: 9 };
+
+test("parseConn clamps, orders and rejects nonsense", () => {
+  assert.deepEqual(parseConn("3-5", SPAN), { min: 3, max: 5 });
+  assert.deepEqual(parseConn("9-2", SPAN), { min: 2, max: 9 });
+  assert.deepEqual(parseConn("2-99", SPAN), { min: 2, max: 9 });
+  assert.equal(parseConn("0-99", SPAN), null);
+  assert.equal(parseConn("abc", SPAN), null);
+  assert.equal(parseConn("", SPAN), null);
+  assert.equal(parseConn(null, SPAN), null);
+});
+
+test("formatConn drops a range that covers the whole span", () => {
+  assert.equal(formatConn({ min: 1, max: 9 }, SPAN), null);
+  assert.equal(formatConn({ min: 3, max: 5 }, SPAN), "3-5");
 });

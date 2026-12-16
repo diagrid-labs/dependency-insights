@@ -6,7 +6,7 @@ test("state round-trips", () => {
   const s = {
     view: "search", repo: "org/a", pkg: "pkg:maven/com.x:y", q: "Dapr & co=1,#", eco: ["npm", "pypi"],
     cat: ["dapr"], direct: true, path: ["pkg:pypi/diagrid", "pkg:pypi/dapr"],
-    sub: "table", family: "Dapr .NET", indirect: true, log: true, find: "ag&ents",
+    sub: "table", family: "Dapr .NET", indirect: true, log: true, find: "ag&ents", conn: "3-5",
   };
   assert.deepEqual(parse(format(s)), s);
 });
@@ -14,7 +14,7 @@ test("state round-trips", () => {
 test("state round-trips defaults and empty arrays", () => {
   const d = parse("");
   assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-    sub: null, family: null, indirect: false, log: false, find: "" });
+    sub: null, family: null, indirect: false, log: false, find: "", conn: null });
   assert.deepEqual(parse(format(d)), d);
   const e = { ...d, eco: [], cat: [] };
   assert.deepEqual(parse(format(e)), e);

@@ -5,7 +5,8 @@ import { loadSankey } from "../sankey.js";
 import { format, parse } from "../state.js";
 import { countLabel } from "../ui.js";
 import { h } from "../dom.js";
-import { clamp, repoLabel, fitLabels, distinctEllipsis } from "../labels.js";
+import { clamp, repoLabel, fitLabels, distinctEllipsis, ECOSYSTEM_NAMES } from "../labels.js";
+import { ECOSYSTEM_ORDER, ecosystemColour } from "../palette.js";
 import { chainExport, chainFindSet, chainNodeName, findMatches, linkSplitText, onFind, reportMatches } from "../find.js";
 import { clickTracker, onEscape } from "../select.js";
 import { exportBar } from "./export-bar.js";
@@ -61,6 +62,9 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
     .nodeSort(null).extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]]);
   const graph = layout({ nodes: flow.nodes.map((n) => ({ ...n })), links: flow.links.map((l) => ({ ...l })) });
   const colourOf = (n) => KIND_COLOUR[n.kind];
+  // A link takes the colour of the package it reaches, so the chain reads by language. The folded
+  // "more" node stands for packages of several ecosystems and has none, so its links stay neutral.
+  const linkColour = (n) => (n.ecosystem ? ecosystemColour(n.ecosystem) : "var(--other)");
   const fullOf = (n) => n.title ?? n.label;
   // Org and family titles carry counts; a link between them reads better with the plain names.
   const endOf = (n) => (n.kind === "org" || n.family ? n.label : fullOf(n));
@@ -85,7 +89,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
     .attr("role", "group").attr("aria-label", ariaLabel);
   const links = svg.append("g").attr("fill", "none").selectAll("path").data(graph.links).join("path")
     .attr("class", "sk-link").attr("d", sankeyLinkHorizontal())
-    .attr("stroke-width", (l) => Math.max(1, l.width)).style("stroke", (l) => colourOf(l.source));
+    .attr("stroke-width", (l) => Math.max(1, l.width)).style("stroke", (l) => linkColour(l.target));
   links.append("title").text((l) => `${endOf(l.source)} → ${endOf(l.target)}: ${countLabel(l.value)}`);
   const nounOf = (n) => words.noun?.[n.kind] ?? KIND_NOUN[n.kind];
   // `open(n)` of a caller returns the state change a node opens, or null when it is not clickable.
@@ -164,13 +168,19 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
   return apply;
 }
 
-// One swatch per node kind drawn.
+// One swatch per node kind drawn, then one per ecosystem the links are coloured by.
 function legend(flow, words) {
   const kinds = new Set(flow.nodes.map((n) => n.kind));
   const item = (kind) => h("span", {},
     h("span", { class: "swatch-fill", style: `background:${KIND_COLOUR[kind]}`, "aria-hidden": "true" }), words.legend?.[kind] ?? LEGEND_TEXT[kind]);
-  return h("div", { class: "legend", role: "group", "aria-label": "Column colours" },
-    [...KIND_ORDER, "more"].filter((k) => kinds.has(k)).map(item));
+  const present = new Set(flow.nodes.map((n) => n.ecosystem).filter(Boolean));
+  const ecos = [...ECOSYSTEM_ORDER.filter((e) => present.has(e)), ...[...present].filter((e) => !ECOSYSTEM_ORDER.includes(e)).sort()];
+  return h("div", {},
+    h("div", { class: "legend", role: "group", "aria-label": "Column colours" },
+      [...KIND_ORDER, "more"].filter((k) => kinds.has(k)).map(item)),
+    ecos.length ? h("div", { class: "legend", role: "group", "aria-label": "Link colours" },
+      ecos.map((e) => h("span", {},
+        h("span", { class: "swatch-fill", style: `background:${ecosystemColour(e)}`, "aria-hidden": "true" }), ECOSYSTEM_NAMES[e] ?? e))) : null);
 }
 
 // Appends the chain (intro, figure, status line, legend) to body and returns a dispose function. Options:
@@ -184,7 +194,7 @@ function legend(flow, words) {
 //                 so that their labels do not touch
 export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, fileName = "chain", words = {}, nodeGap = NODE_GAP }) {
   const figure = h("figure", { class: "chord sankey" },
-    h("figcaption", { class: "muted" }, "Hover a node to highlight its paths. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens."));
+    h("figcaption", { class: "muted" }, "A link takes the colour of the package it reaches. Hover a node to highlight its paths. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
   // The export reads the flow, not the chart, so it works before the chart library has loaded.
   let selected = null;

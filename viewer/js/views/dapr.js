@@ -5,22 +5,24 @@
 //   Circle    repos on one half, packages on the other, a bundled line per use
 // The sub-view is a URL key (sub); "indirect" adds transitive uses. Unknown sub values show the chain.
 import { loadD3 } from "../d3.js";
-import { circleData, chainFlow } from "../insights.js";
+import { circleData, chainFlow, connectionSpan, filterByConnections } from "../insights.js";
 import { ecoAllowed } from "../data.js";
-import { DAPR_FAMILIES, DAPR_FAMILY_SLOTS, slotFor, colourVar } from "../palette.js";
+import { DAPR_FAMILIES, ECOSYSTEM_ORDER, ecosystemColour } from "../palette.js";
 import { format, parse, liveLink } from "../state.js";
-import { countLabel } from "../ui.js";
+import { countLabel, parseConn, formatConn } from "../ui.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
-import { clamp, ellipsize, fitLabels, pkgLabel } from "../labels.js";
+import { clamp, ellipsize, fitLabels, pkgLabel, ECOSYSTEM_NAMES } from "../labels.js";
 import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
 import { clickTracker, onEscape } from "../select.js";
 import { withChart } from "./with-chart.js";
 import { networkView, swatchLegend } from "./network.js";
 
 const SUBS = [["chain", "Chain"], ["clusters", "Clusters"], ["circle", "Circle"], ["versions", "Versions"]];
-const familyColour = (name) => colourVar(slotFor(name, DAPR_FAMILIES, DAPR_FAMILY_SLOTS));
+// Colour encodes the ecosystem, not the family: Dapr Java and Dapr Spring are both maven, so they
+// share a colour, as do Dapr Python and Dapr Agents.
+const ecoName = (eco) => ECOSYSTEM_NAMES[eco] ?? eco;
 const hashFor = (state, changes) => format({ ...state, ...changes });
 
 // Runs draw(d3) once D3 has loaded and again whenever the box changes width.
@@ -55,7 +57,7 @@ function drawCircle(d3, figure, data, state, status, { getFind, getSelected, sel
     name: "root",
     children: [
       { name: "Repos", children: [...byOrg].map(([name, rs]) => ({ name, children: rs.map((r) => ({ kind: "repo", id: r.id, name: r.id })) })) },
-      { name: "Packages", children: [...byFamily].map(([name, ps]) => ({ name, children: ps.map((p) => ({ kind: "pkg", id: p.id, name: p.name, family: p.family, ...pkgLabel(p) })) })) },
+      { name: "Packages", children: [...byFamily].map(([name, ps]) => ({ name, children: ps.map((p) => ({ kind: "pkg", id: p.id, name: p.name, family: p.family, ecosystem: p.ecosystem, ...pkgLabel(p) })) })) },
     ],
   };
   const root = d3.hierarchy(tree);
@@ -64,7 +66,7 @@ function drawCircle(d3, figure, data, state, status, { getFind, getSelected, sel
   const leafById = new Map(leaves.map((l) => [l.data.id, l]));
   const pairs = data.lines.map(([r, p]) => ({ s: leafById.get(r), t: leafById.get(p) })).filter((d) => d.s && d.t);
   const line = d3.lineRadial().curve(d3.curveBundle.beta(0.85)).radius((d) => d.y).angle((d) => d.x);
-  const colourOf = (leaf) => (leaf.data.kind === "pkg" ? familyColour(leaf.data.family) : "var(--muted)");
+  const colourOf = (leaf) => (leaf.data.kind === "pkg" ? ecosystemColour(leaf.data.ecosystem) : "var(--muted)");
 
   const svg = d3.select(figure).insert("svg", "figcaption")
     .attr("viewBox", [-width / 2, -width / 2, width, width]).attr("class", "circle-svg")
@@ -137,15 +139,18 @@ function drawCircle(d3, figure, data, state, status, { getFind, getSelected, sel
   return apply;
 }
 
-// Family colour key under the circle: the line and package colours encode family, and
+// Ecosystems of the packages in `data`: the known ones in their fixed order, then the rest.
+function ecosystemsIn(data) {
+  const present = new Set(data.packages.map((p) => p.ecosystem));
+  return [...ECOSYSTEM_ORDER.filter((e) => present.has(e)), ...[...present].filter((e) => !ECOSYSTEM_ORDER.includes(e)).sort()];
+}
+
+// Language colour key under the circle: the line and package colours encode ecosystem, and
 // leaf labels are hidden when the circle is dense, so the key shows at every width.
 function circleLegend(data) {
-  const present = new Set(data.packages.map((p) => p.family ?? "Other"));
-  const known = DAPR_FAMILIES.filter((f) => present.has(f));
-  const rest = [...present].filter((f) => !DAPR_FAMILIES.includes(f)).sort();
-  return h("div", { class: "legend", role: "group", "aria-label": "Package family colours" },
-    [...known, ...rest].map((f) => h("span", {},
-      h("span", { class: "swatch-fill", style: `background:${familyColour(f)}`, "aria-hidden": "true" }), f)));
+  return h("div", { class: "legend", role: "group", "aria-label": "Package language colours" },
+    ecosystemsIn(data).map((e) => h("span", {},
+      h("span", { class: "swatch-fill", style: `background:${ecosystemColour(e)}`, "aria-hidden": "true" }), ecoName(e))));
 }
 
 // Families of the packages in `data`: the known ones in their fixed order, then the rest.
@@ -163,13 +168,14 @@ function clustersView(state, index, body, opts) {
     ...data.repos.map((r) => ({ id: r.id, label: r.id.split("/").pop(), title: r.id, kind: "repo", ref: r.id, paint: "var(--muted)" })),
     ...data.packages.map((p) => ({
       id: p.id, label: pkgLabel(p).text, title: pkgLabel(p).title, kind: "package", ref: p.id,
-      paint: familyColour(p.family ?? "Other"),
+      paint: ecosystemColour(p.ecosystem),
     })),
   ];
-  const groups = families.map((name) => ({
-    name, paint: familyColour(name),
-    ids: data.packages.filter((p) => (p.family ?? "Other") === name).map((p) => p.id),
-  }));
+  // A family still gets its own circle; its colour is the ecosystem every package in it shares.
+  const groups = families.map((name) => {
+    const members = data.packages.filter((p) => (p.family ?? "Other") === name);
+    return { name, paint: ecosystemColour(members[0]?.ecosystem), ids: members.map((p) => p.id) };
+  });
   body.append(h("p", { class: "muted" },
     "Each Dapr package family sits on its own circle. Repos are placed between the families they use. A line joins a repo to a package it uses."));
   return networkView(body, state, {
@@ -177,19 +183,65 @@ function clustersView(state, index, body, opts) {
     edges: data.lines.map(([source, target]) => ({ source, target })),
     ariaLabel: "Repos and the Dapr packages they use, with each package family on its own circle",
     what: "Dapr clusters",
-    legend: swatchLegend("Package family colours", [
-      ...families.map((name) => ({ name, paint: familyColour(name) })),
+    legend: swatchLegend("Package language colours", [
+      ...ecosystemsIn(data).map((e) => ({ name: ecoName(e), paint: ecosystemColour(e) })),
       { name: "Repo", paint: "var(--muted)" },
     ]),
   });
 }
 
+// Which slider the keyboard was on when it last moved. Writing the hash re-renders the whole view, so
+// the element being used is destroyed and focus would fall back to the body: a range input fires change
+// on every arrow key, which would cost a keyboard user one step per tab traversal. The next draw puts
+// focus back on the same slider.
+let focusAfterDraw = null;
+
+// Two sliders over the number of packages a repo uses: a start and an end, inclusive. They clamp
+// against each other, and the range goes in the URL as conn=<start>-<end>, left out at the full span.
+function connectionRange(span, range) {
+  const current = range ?? { min: span.min, max: span.max };
+  const commit = (which, next) => {
+    focusAfterDraw = which;
+    location.hash = hashFor(parse(location.hash), { conn: formatConn(next, span) });
+  };
+  const slider = (which, value, onInput) => {
+    const input = h("input", {
+      type: "range", min: String(span.min), max: String(span.max), step: "1", value: String(value),
+      "aria-label": which === "min" ? "Fewest package connections" : "Most package connections",
+      onchange: (e) => onInput(Number(e.target.value)),
+    });
+    if (focusAfterDraw === which) {
+      focusAfterDraw = null;
+      requestAnimationFrame(() => input.focus());
+    }
+    return h("label", { class: "check" }, which === "min" ? "From" : "To", input);
+  };
+  return h("div", { class: "conn-range", role: "group", "aria-label": "Package connections per repo" },
+    slider("min", current.min, (n) => commit("min", { min: Math.min(n, current.max), max: current.max })),
+    slider("max", current.max, (n) => commit("max", { min: current.min, max: Math.max(n, current.min) })),
+    h("span", { class: "muted" }, `${current.min}\u2013${current.max} package connections`));
+}
+
 function circleView(state, index, body, opts) {
-  const data = circleData(index, opts);
+  const all = circleData(index, opts);
+  const span = connectionSpan(all);
+  const range = parseConn(state.conn, span);
+  const data = filterByConnections(all, range);
   const box = diagramBox("Hover a repo or package to highlight its lines. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens.");
   body.append(h("p", { class: "muted" },
-    "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses."),
-  box.figure, box.status, circleLegend(data));
+    "Repos on one half, grouped by org, and packages on the other, grouped by family. A line joins a repo to a package it uses. "
+    + "A package takes the colour of its language."),
+  // h() drops a null child; the native append() would write the word "null" into the page, so the
+  // control is wrapped rather than passed as a bare conditional.
+  h("div", {}, span.max > 1 ? connectionRange(span, range) : null),
+  h("p", { class: "muted" }, `Showing ${countLabel(data.repos.length)} of ${all.repos.length}.`));
+  if (!data.repos.length) {
+    body.append(emptyState(range
+      ? `No repo uses between ${range.min} and ${range.max} Dapr packages.`
+      : "No Dapr packages in the selected ecosystems."));
+    return undefined;
+  }
+  body.append(box.figure, box.status, circleLegend(data));
   const leaves = [
     ...data.repos.map((r) => ({ id: r.id, kind: "repo", ref: r.id })),
     ...data.packages.map((p) => ({ id: p.id, kind: "package", ref: p.id })),

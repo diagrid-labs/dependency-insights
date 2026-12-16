@@ -11,9 +11,10 @@
 // refresh its own DOM in place, since replaceState does not fire hashchange.
 import { loadGraph, buildIndex, ecosystemsOf } from "./data.js";
 import { parse, format } from "./state.js";
-import { checkedEcosystems, ecoValue, toggle, debounce } from "./ui.js";
+import { checkedEcosystems, ecoValue, toggle, debounce, allChecked, toggleAllValue } from "./ui.js";
 import { notifyFind, reportMatches, FIND_PAUSE_MS } from "./find.js";
 import { h } from "./dom.js";
+import { ecosystemColour } from "./palette.js";
 import * as dapr from "./views/dapr.js";
 import * as diagrid from "./views/diagrid.js";
 import * as repos from "./views/repos.js";
@@ -56,17 +57,27 @@ function renderNav(state) {
     }, label)));
 }
 
+// The ecosystem filter bar: a select-all box, then one box per ecosystem with its colour swatch.
 function renderEcoFilter(state, all) {
   const checked = checkedEcosystems(state.eco, all);
   const legend = h("legend", {}, "Ecosystems");
+  const setEco = (next) => { location.hash = format({ ...parse(location.hash), eco: ecoValue(next, all) }); };
+  const state3 = allChecked(checked, all);
+  const allBox = h("input", {
+    type: "checkbox", checked: state3 === "all",
+    "aria-label": "All ecosystems",
+    onchange: () => setEco(toggleAllValue(state3, all)),
+  });
+  // Neither an attribute nor a property h() can set: the dash is a DOM property only.
+  allBox.indeterminate = state3 === "some";
   const boxes = all.map((eco) => h("label", { class: "check" },
     h("input", {
       type: "checkbox", value: eco, checked: checked.includes(eco),
-      onchange: (e) => {
-        location.hash = format({ ...parse(location.hash), eco: ecoValue(toggle(checked, eco, e.target.checked), all) });
-      },
-    }), eco));
-  ecoFilter.replaceChildren(legend, ...boxes);
+      onchange: (e) => setEco(toggle(checked, eco, e.target.checked)),
+    }),
+    h("span", { class: "swatch-fill", style: `background:${ecosystemColour(eco)}`, "aria-hidden": "true" }),
+    eco));
+  ecoFilter.replaceChildren(legend, h("label", { class: "check eco-all" }, allBox, "All"), ...boxes);
 }
 
 const FIND_VIEWS = ["overview", "dapr", "diagrid", "repos", "reuse", "graph", "orbit"];

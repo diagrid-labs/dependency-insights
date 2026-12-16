@@ -38,7 +38,7 @@ Open `http://localhost:8000/viewer/`.
 | Tab | What it shows |
 |---|---|
 | Overview | Totals; Dapr and Diagrid packages per language (bar length = packages used directly; select a bar to open that tab's chain for the language); a family flow from orgs to Diagrid families to the Dapr families they build on, in repos; the most used Diagrid and Dapr packages |
-| Dapr | **Chain** (repos → Dapr packages → the Dapr packages they bring in, with a family filter), **Clusters** (one circle per family, repos between them), **Circle**, **Versions** (a dot per repo at the version it uses; hollow = not the newest; unpinned uses in their own column) |
+| Dapr | **Chain** (repos → Dapr packages → the Dapr packages they bring in, with a family filter), **Clusters** (one circle per family, repos between them), **Circle** (with a range on how many Dapr packages a repo uses), **Versions** (a dot per repo at the version it uses; hollow = not the newest; unpinned uses in their own column) |
 | Diagrid | **Chain** (repos → Diagrid packages → Dapr packages → the top 15 external packages they build on, the rest as "+N more"), **Network** (one box per language), **Versions** |
 | Repos | A stacked bar of packages per ecosystem for each repo, with a shared or log scale |
 | Reuse | How many repos use each package, and the shared core |
@@ -46,9 +46,11 @@ Open `http://localhost:8000/viewer/`.
 | Repo, Package | One repo's dependencies level by level; who uses one package, in which versions, directly or via another package, and why |
 | Graph, Orbit | An explorable network around a repo or package |
 
-The Dapr and Diagrid tabs count direct uses; **Include indirect uses** adds repos that reach a package through another one. The ecosystem filter leaves out GitHub Actions by default. The view, search and filters are kept in the URL.
+The Dapr and Diagrid tabs count direct uses; **Include indirect uses** adds repos that reach a package through another one. The ecosystem filter leaves out GitHub Actions by default, and the **All** box turns every ecosystem on, or off when they are all on. The view, search and filters are kept in the URL, the Circle's range as `conn=<start>-<end>`.
 
-Package labels carry a language tag (`dapr · py`, `Dapr.Client · .NET`); the hover shows the name, family and package id. Colours follow the entity in every view, in light and dark mode (`viewer/styles.css`).
+Package labels carry a language tag (`dapr · py`, `Dapr.Client · .NET`); the hover shows the name, family and package id.
+
+**Colour means language.** One ecosystem has one colour in every view, light and dark (`viewer/styles.css`). A Dapr family takes its ecosystem's colour, so Dapr Java and Dapr Spring share one, as do Dapr Python and Dapr Agents. In the chains a link takes the colour of the package it reaches, while the node itself keeps its column's colour; on Versions a dot takes its package's colour, and filled against hollow still means newest against older.
 
 **Find.** The find box (all tabs except Search, Repo and Package) matches part of a repo name, package name, package id or family (2+ characters). Matches light up with what they connect to, like a hover, and a count shows how many the view has. It is kept in the URL as `find`.
 

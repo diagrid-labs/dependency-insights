@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
-import { languageCounts, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread, familyFlow } from "../js/insights.js";
+import { languageCounts, fingerprints, reuseBuckets, sharedCore, circleData, languageGroups, diagridFlow, chainFlow, versionSpread, familyFlow, connectionSpan, filterByConnections } from "../js/insights.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -265,4 +265,61 @@ test("familyFlow skips the org node and link for a repo without an org", () => {
   assert.equal(f.nodes.some((n) => n.id.includes("undefined") || n.id.includes("null")), false);
   assert.equal(f.nodes.find((n) => n.id === "org:o1").repos, 2);
   assert.equal(f.nodes.find((n) => n.id === "family:Dapr .NET").repos, 2);
+});
+
+// ---- ecosystem on flow nodes and version rows ----
+
+test("chainFlow package nodes carry their ecosystem", () => {
+  const flow = chainFlow(ix, { category: "dapr" });
+  const pkg = flow.nodes.find((n) => n.kind === "dapr");
+  assert.equal(pkg.ecosystem, ix.packages.get(pkg.id).ecosystem);
+  const via = flow.nodes.find((n) => n.kind === "via");
+  assert.equal(via.ecosystem, ix.packages.get(via.id.slice(4)).ecosystem);
+  assert.equal(flow.nodes.find((n) => n.kind === "repo").ecosystem, undefined);
+});
+
+test("the folded external node has no ecosystem", () => {
+  const flow = chainFlow(buildsOnIx, { category: "diagrid", buildsOnLimit: 2 });
+  const more = flow.nodes.find((n) => n.kind === "more");
+  assert.equal(more.ecosystem, undefined);
+  assert.equal(flow.nodes.find((n) => n.kind === "external").ecosystem, "pypi");
+});
+
+test("versionSpread rows carry their ecosystem", () => {
+  const rows = versionSpread(ix, { category: "dapr" });
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((r) => r.ecosystem === ix.packages.get(r.id).ecosystem));
+});
+
+// ---- Circle connection range ----
+
+const countsOf = (data) => data.repos.map((r) => new Set(data.lines.filter(([x]) => x === r.id).map(([, y]) => y)).size);
+
+test("connectionSpan is 1 to the highest package count of a repo", () => {
+  const data = circleData(ix);
+  assert.deepEqual(connectionSpan(data), { min: 1, max: Math.max(...countsOf(data)) });
+});
+
+test("connectionSpan of no repos is 1 to 1", () => {
+  assert.deepEqual(connectionSpan({ repos: [], packages: [], lines: [] }), { min: 1, max: 1 });
+});
+
+test("filterByConnections keeps repos in range and drops packages left with no line", () => {
+  const data = circleData(ix);
+  const out = filterByConnections(data, { min: 1, max: 1 });
+  assert.ok(out.repos.length > 0);
+  assert.ok(countsOf(out).every((n) => n === 1));
+  assert.ok(out.packages.every((p) => out.lines.some(([, y]) => y === p.id)));
+  assert.ok(out.lines.every(([r]) => out.repos.some((x) => x.id === r)));
+});
+
+test("filterByConnections with no range returns the data unchanged", () => {
+  const data = circleData(ix);
+  assert.deepEqual(filterByConnections(data, null), data);
+});
+
+test("filterByConnections can empty the circle", () => {
+  const data = circleData(ix);
+  const out = filterByConnections(data, { min: 99, max: 99 });
+  assert.deepEqual([out.repos, out.packages, out.lines], [[], [], []]);
 });
