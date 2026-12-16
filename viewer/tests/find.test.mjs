@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildIndex } from "../js/data.js";
 import { chainFlow, versionSpread } from "../js/insights.js";
-import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainRows, chainExport, litBuckets, versionsLit, dotKey, versionRows, versionsExport } from "../js/find.js";
+import { findMatches, onFind, notifyFind, reportMatches, countText, drawnFindSet, closedNeighbourhood, litPackages, litPackagesDirect, familyFindSet, litRepos, chainFindSet, chainPathLinks, chainPathSplit, linkSplitText, chainRows, chainExport, litBuckets, versionsLit, dotKey, versionRows, versionsExport } from "../js/find.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/insights.json", import.meta.url), "utf8"));
 const ix = buildIndex(fixture);
@@ -146,7 +146,7 @@ test("chainExport exports the selection, then the find, then everything", () => 
   const f = chainFlow(ix, { category: "dapr" });
   const sel = chainExport(f, { selected: "pkg:nuget/dapr.client", findSet: new Set(), fileName: "dapr-chain" });
   assert.equal(sel.filename, "dapr-chain-dapr.client-.net.csv");
-  assert.match(sel.summary, /^3 links: selection /);
+  assert.match(sel.summary, /^3 links \(2 in, 1 out\): selection /);
   assert.ok(sel.text.startsWith("from_id,"));
   const all = chainExport(f, { fileName: "dapr-chain" });
   assert.equal(all.filename, "dapr-chain.csv");
@@ -185,4 +185,20 @@ test("versionsExport summarises, names the file and disables when empty", () => 
   assert.equal(none.text, null);
   assert.equal(none.summary, '0 rows: find "zzzz"');
   assert.equal(versionsExport([], null, { fileName: "x" }).text, null);
+});
+
+test("chainPathSplit splits a node's path into the links before and after it", () => {
+  const f = chainFlow(ix, { category: "dapr" });
+  const pairs = (idx) => [...idx].map((i) => [f.links[i].source, f.links[i].target]).sort();
+  const mid = chainPathSplit(f, "pkg:nuget/dapr.client");
+  assert.deepEqual(pairs(mid.incoming), [["o1/b", "pkg:nuget/dapr.client"], ["o2/e", "pkg:nuget/dapr.client"]]);
+  assert.deepEqual(pairs(mid.outgoing), [["pkg:nuget/dapr.client", "via:pkg:nuget/dapr.common"]]);
+  const repo = chainPathSplit(f, "o1/b");
+  assert.equal(repo.incoming.size, 0);
+  assert.deepEqual(pairs(repo.outgoing), [["o1/b", "pkg:nuget/dapr.client"], ["pkg:nuget/dapr.client", "via:pkg:nuget/dapr.common"]]);
+});
+
+test("linkSplitText names in and out, and the total", () => {
+  assert.equal(linkSplitText(2, 1), "2 in, 1 out");
+  assert.equal(linkSplitText(0, 1), "0 in, 1 out");
 });
