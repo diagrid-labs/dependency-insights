@@ -9,9 +9,10 @@ dependencies = ["httpx"]
 
 [project.scripts]
 collect = "collector.cli:main"
+check-graph = "collector.check:main"
 
 [dependency-groups]
-dev = ["pytest", "jsonschema"]
+dev = ["pytest", "jsonschema", "PyYAML"]
 
 [build-system]
 requires = ["hatchling"]

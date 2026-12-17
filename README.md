@@ -29,6 +29,13 @@ The cache (`.cache/`, gitignored) only holds files read at a given commit and re
 
 ## View
 
+**<https://diagrid-labs.github.io/dependency-insights/>** — the published viewer. The data is
+recollected every Monday and after every merge to `main`; the footer says when the graph it is
+showing was generated. A run whose graph does not pass `check-graph` fails before the site is
+built, so the previous page stays up rather than being replaced by a thin one.
+
+To look at uncommitted changes, serve the repo yourself:
+
 ```bash
 python -m http.server
 ```

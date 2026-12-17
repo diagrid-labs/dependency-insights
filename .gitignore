@@ -4,3 +4,4 @@ data/graph.json
 __pycache__/
 .pytest_cache/
 node_modules/
+_site/
