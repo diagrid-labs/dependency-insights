@@ -28,6 +28,13 @@ const LEGEND_TEXT = {
 const KIND_ORDER = ["org", "repo", "diagrid", "dapr", "via", "external"];
 const columnKind = (kind) => (kind === "more" ? "external" : kind);
 const NODE_WIDTH = 12;
+
+// A bar's colour. By "ecosystem" (the Dapr and Diagrid chains) a package bar takes its ecosystem's colour, the
+// same as the links into it, so a chain reads by language; by "kind" (the family flow) it takes its category's.
+// Repos, orgs and the folded "more" node have no ecosystem and keep their kind's colour either way.
+export function chainBarColour(n, by = "ecosystem") {
+  return by === "ecosystem" && n.ecosystem ? ecosystemColour(n.ecosystem) : KIND_COLOUR[n.kind];
+}
 const NODE_GAP = 8;
 const ROW_HEIGHT = 20;
 const load = () => Promise.all([loadD3(), loadSankey()]);
@@ -43,7 +50,7 @@ function pathLinks(node, direction, found = new Set()) {
 }
 
 // Returns apply(): re-lights the chain (selection, else find) unless the pointer is on a node.
-function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, words, nodeGap) {
+function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, words, nodeGap, barsBy) {
   const { getFind, getSelected, select } = ctl;
   const [d3, { sankey, sankeyLinkHorizontal }] = libs;
   d3.select(figure).selectAll("svg").remove();
@@ -61,7 +68,7 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
   const layout = sankey().nodeId((n) => n.id).nodeAlign(columnOf).nodeWidth(NODE_WIDTH).nodePadding(nodeGap)
     .nodeSort(null).extent([[margin.left, margin.top], [width - margin.right, height - margin.bottom]]);
   const graph = layout({ nodes: flow.nodes.map((n) => ({ ...n })), links: flow.links.map((l) => ({ ...l })) });
-  const colourOf = (n) => KIND_COLOUR[n.kind];
+  const colourOf = (n) => chainBarColour(n, barsBy);
   // A link takes the colour of the package it reaches, so the chain reads by language. The folded
   // "more" node stands for packages of several ecosystems and has none, so its links stay neutral.
   const linkColour = (n) => (n.ecosystem ? ecosystemColour(n.ecosystem) : "var(--other)");
@@ -168,17 +175,19 @@ function drawSankey(libs, figure, flow, state, status, ariaLabel, ctl, open, wor
   return apply;
 }
 
-// One swatch per node kind drawn, then one per ecosystem the links are coloured by.
-function legend(flow, words) {
-  const kinds = new Set(flow.nodes.map((n) => n.kind));
+// By kind: one swatch per node kind drawn, then one per ecosystem the links are coloured by. By ecosystem:
+// one swatch per kind that has no ecosystem (repos, orgs, "more"), then one per ecosystem for bars and links.
+function legend(flow, words, barsBy) {
+  const byEco = barsBy === "ecosystem";
+  const kinds = new Set(flow.nodes.filter((n) => !byEco || !n.ecosystem).map((n) => n.kind));
   const item = (kind) => h("span", {},
     h("span", { class: "swatch-fill", style: `background:${KIND_COLOUR[kind]}`, "aria-hidden": "true" }), words.legend?.[kind] ?? LEGEND_TEXT[kind]);
   const present = new Set(flow.nodes.map((n) => n.ecosystem).filter(Boolean));
   const ecos = [...ECOSYSTEM_ORDER.filter((e) => present.has(e)), ...[...present].filter((e) => !ECOSYSTEM_ORDER.includes(e)).sort()];
   return h("div", {},
-    h("div", { class: "legend", role: "group", "aria-label": "Column colours" },
+    h("div", { class: "legend", role: "group", "aria-label": byEco ? "Node colours" : "Column colours" },
       [...KIND_ORDER, "more"].filter((k) => kinds.has(k)).map(item)),
-    ecos.length ? h("div", { class: "legend", role: "group", "aria-label": "Link colours" },
+    ecos.length ? h("div", { class: "legend", role: "group", "aria-label": byEco ? "Package and link colours" : "Link colours" },
       ecos.map((e) => h("span", {},
         h("span", { class: "swatch-fill", style: `background:${ecosystemColour(e)}`, "aria-hidden": "true" }), ECOSYSTEM_NAMES[e] ?? e))) : null);
 }
@@ -192,9 +201,12 @@ function legend(flow, words) {
 //   words         { noun, legend }: per-kind text that replaces the package wording
 //   nodeGap       vertical gap between nodes of a column (default NODE_GAP); a flow of small nodes needs more
 //                 so that their labels do not touch
-export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, fileName = "chain", words = {}, nodeGap = NODE_GAP }) {
+//   barsBy        "ecosystem" (default): package bars take their ecosystem's colour, like their links;
+//                 "kind": bars take their category's colour
+export function chainView(body, flow, state, index, { intro, ariaLabel, what, open, findIds = chainFindSet, onCount = reportMatches, fileName = "chain", words = {}, nodeGap = NODE_GAP, barsBy = "ecosystem" }) {
   const figure = h("figure", { class: "chord sankey" },
-    h("figcaption", { class: "muted" }, "A link takes the colour of the package it reaches. Hover a node to highlight its paths. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens."));
+    h("figcaption", { class: "muted" }, barsBy === "ecosystem"
+      ? "Packages are coloured by language, and a link takes the colour of the package it reaches. " : "A link takes the colour of the package it reaches. ", "Hover a node to highlight its paths. Click one to keep it selected, double-click to open it. With the keyboard, Enter or Space selects and Shift+Enter opens."));
   const status = h("p", { class: "chord-status", "aria-live": "polite" });
   // The export reads the flow, not the chart, so it works before the chart library has loaded.
   let selected = null;
@@ -204,7 +216,7 @@ export function chainView(body, flow, state, index, { intro, ariaLabel, what, op
   const bar = exportBar({
     get: () => chainExport(flow, { selected, findSet, findText, fileName }),
   });
-  body.append(h("p", { class: "muted" }, intro), h("div", { class: "chain-export" }, bar.el), figure, status, legend(flow, words));
+  body.append(h("p", { class: "muted" }, intro), h("div", { class: "chain-export" }, bar.el), figure, status, legend(flow, words, barsBy));
   const select = (id) => { selected = id; apply?.(); bar.refresh(); };
   const setFind = (text) => {
     findText = String(text ?? "").trim();
@@ -218,7 +230,7 @@ export function chainView(body, flow, state, index, { intro, ariaLabel, what, op
   // Esc clears the selection from anywhere on the page.
   const offEscape = onEscape(() => { if (selected) select(null); });
   const stop = withChart(figure, "D3 and d3-sankey", what, load, (libs) => {
-    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, { getFind: () => findSet, getSelected: () => selected, select }, open, words, nodeGap);
+    apply = drawSankey(libs, figure, flow, state, status, ariaLabel, { getFind: () => findSet, getSelected: () => selected, select }, open, words, nodeGap, barsBy);
   });
   return () => { offFind(); offEscape(); stop(); };
 }
