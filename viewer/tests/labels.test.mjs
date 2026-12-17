@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { ECOSYSTEM_ORDER } from "../js/palette.js";
 import { distinctEllipsis, ellipsize, ellipsizeStart, repoLabel, sharedPrefix, columnLabels, clamp, pkgLabel, fitLabels, ECOSYSTEM_TAGS, ECOSYSTEM_NAMES } from "../js/labels.js";
 
 test("clamp and ellipsize", () => {
@@ -61,4 +62,8 @@ test("fitLabels drops a tag that does not fit, and leaves untagged names alone",
 test("ecosystem tag and name maps", () => {
   assert.equal(ECOSYSTEM_TAGS.nuget, ".NET");
   assert.equal(ECOSYSTEM_NAMES.pypi, "Python");
+});
+test("every ecosystem drawn in a legend has a name", () => {
+  for (const eco of ECOSYSTEM_ORDER) assert.equal(typeof ECOSYSTEM_NAMES[eco], "string", eco);
+  assert.equal(ECOSYSTEM_NAMES.githubactions, "GitHub Actions");
 });

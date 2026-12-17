@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { slotFor, colourVar, ecosystemColour, DAPR_FAMILIES, ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS } from "../js/palette.js";
+import { slotFor, colourVar, ecosystemColour, sharedEcosystemColour, DAPR_FAMILIES, ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS } from "../js/palette.js";
 
 test("slotFor is stable regardless of what else is present", () => {
   assert.equal(slotFor("Dapr Agents", DAPR_FAMILIES), 3);
@@ -32,6 +32,15 @@ test("ecosystemColour is a slot variable, and var(--other) for an unknown ecosys
   assert.equal(ecosystemColour(undefined), "var(--other)");
 });
 
-test("a slot list keeps the slot stable whatever else is present", () => {
+test("a slot list has no slot for an unknown name, or one past the end of the list", () => {
   assert.equal(slotFor("cargo", ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS), 7);
+  assert.equal(slotFor("conda", ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS), null);
+  assert.equal(slotFor("c", ["a", "b", "c"], [1, 3]), null);
+});
+
+test("sharedEcosystemColour: a group of one language takes its colour, a mixed group none", () => {
+  assert.equal(sharedEcosystemColour(["maven", "maven"]), "var(--slot-5)");
+  assert.equal(sharedEcosystemColour(["maven", "pypi"]), "var(--other)");
+  assert.equal(sharedEcosystemColour([]), "var(--other)");
+  assert.equal(sharedEcosystemColour([undefined]), "var(--other)");
 });

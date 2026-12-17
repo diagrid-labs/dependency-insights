@@ -50,7 +50,7 @@ The Dapr and Diagrid tabs count direct uses; **Include indirect uses** adds repo
 
 Package labels carry a language tag (`dapr · py`, `Dapr.Client · .NET`); the hover shows the name, family and package id.
 
-**Colour means language.** One ecosystem has one colour in every view, light and dark (`viewer/styles.css`). A Dapr family takes its ecosystem's colour, so Dapr Java and Dapr Spring share one, as do Dapr Python and Dapr Agents. In the Dapr and Diagrid chains a package bar and the links into it share its ecosystem's colour (repos and "+N more" stay neutral); the Overview family flow keeps its category colours; on Versions a dot takes its package's colour, and filled against hollow still means newest against older.
+**Colour means language.** Wherever a view draws packages by language, one ecosystem has one colour, light and dark (`viewer/styles.css`): the ecosystem filter, the Dapr Clusters and Circle, both chains, Versions and the Repos bars. The Diagrid Network, Graph and Orbit views colour by category instead, as does the Overview family flow. A Dapr family takes its ecosystem's colour, so Dapr Java and Dapr Spring share one, as do Dapr Python and Dapr Agents; a family whose packages span languages stays neutral. In the Dapr and Diagrid chains a package bar and the links into it share its ecosystem's colour (repos and "+N more" stay neutral); on Versions a dot takes its package's colour, and filled against hollow still means newest against older.
 
 **Find.** The find box (all tabs except Search, Repo and Package) matches part of a repo name, package name, package id or family (2+ characters). Matches light up with what they connect to, like a hover, and a count shows how many the view has. It is kept in the URL as `find`.
 

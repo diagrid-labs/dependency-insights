@@ -28,3 +28,11 @@ export function colourVar(slot) {
 export function ecosystemColour(eco) {
   return colourVar(slotFor(eco, ECOSYSTEM_ORDER, ECOSYSTEM_SLOTS));
 }
+
+// The colour a group of packages shares: its ecosystem's colour when every package has the same one,
+// and var(--other) when they differ or the group is empty, so a mixed group never silently takes the
+// colour of whichever package happened to come first.
+export function sharedEcosystemColour(ecosystems) {
+  const set = new Set(ecosystems);
+  return set.size === 1 ? ecosystemColour([...set][0]) : "var(--other)";
+}

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   formatVersions, countLabel, checkedEcosystems, ecoValue, checkedCategories, catValue, toggle, exportFile, debounce,
-  allChecked, toggleAllValue, parseConn, formatConn,
+  allChecked, toggleAllValue, parseConn, formatConn, connEmptyMessage,
 } from "../js/ui.js";
 
 const ALL = ["cargo", "githubactions", "npm", "nuget"];
@@ -121,4 +121,10 @@ test("parseConn clamps, orders and rejects nonsense", () => {
 test("formatConn drops a range that covers the whole span", () => {
   assert.equal(formatConn({ min: 1, max: 9 }, SPAN), null);
   assert.equal(formatConn({ min: 3, max: 5 }, SPAN), "3-5");
+});
+
+test("connEmptyMessage says 'exactly' when the range is one number", () => {
+  assert.equal(connEmptyMessage({ min: 8, max: 8 }), "No repo uses exactly 8 Dapr packages.");
+  assert.equal(connEmptyMessage({ min: 1, max: 1 }), "No repo uses exactly 1 Dapr package.");
+  assert.equal(connEmptyMessage({ min: 3, max: 5 }), "No repo uses between 3 and 5 Dapr packages.");
 });
