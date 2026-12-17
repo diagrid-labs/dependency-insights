@@ -57,6 +57,8 @@ function familyFlowView(body, state, index, onCount) {
     findIds: (matches, nodes) => familyFindSet(index, matches, nodes, { ecosystems: state.eco }),
     onCount,
     nodeGap: 14,
+    // The family flow is about Diagrid building on Dapr, so its bars keep the category colours.
+    barsBy: "kind",
     words: {
       noun: { diagrid: "Diagrid family", dapr: "Dapr family", org: "org" },
       legend: { org: "Orgs", diagrid: "Diagrid families", dapr: "Dapr families" },
