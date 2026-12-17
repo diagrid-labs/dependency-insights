@@ -52,8 +52,9 @@ export function columnLabels(labels, max) {
 // The language of a package, shown after the name of Dapr and Diagrid packages: "dapr · py" and
 // "dapr · go" are different packages that share a name.
 export const ECOSYSTEM_TAGS = { nuget: ".NET", pypi: "py", maven: "java", golang: "go", npm: "js", cargo: "rust" };
-// Longer names of the same languages, for boxes that have room.
-export const ECOSYSTEM_NAMES = { nuget: ".NET", pypi: "Python", maven: "Java", golang: "Go", npm: "JS", cargo: "Rust" };
+// Longer names for legends and boxes that have room. Every ecosystem needs one, GitHub Actions
+// included: a legend without a name for it would print the raw "githubactions" slug.
+export const ECOSYSTEM_NAMES = { nuget: ".NET", pypi: "Python", maven: "Java", golang: "Go", npm: "JS", cargo: "Rust", githubactions: "GitHub Actions" };
 
 const TAG_JOIN = " · ";
 const TAGGED = new Set(["dapr", "diagrid"]);

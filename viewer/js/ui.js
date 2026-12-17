@@ -73,6 +73,13 @@ export function formatConn(range, span) {
   return `${range.min}-${range.max}`;
 }
 
+// What the Circle says when a connection range matches no repo. A range of one number reads
+// "exactly N", never "between N and N".
+export function connEmptyMessage(range) {
+  if (range.min === range.max) return `No repo uses exactly ${countLabel(range.min, "Dapr package", "Dapr packages")}.`;
+  return `No repo uses between ${range.min} and ${range.max} Dapr packages.`;
+}
+
 export function toggle(list, item, on) {
   const rest = list.filter((x) => x !== item);
   return on ? [...rest, item] : rest;

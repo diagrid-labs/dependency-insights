@@ -7,9 +7,9 @@
 import { loadD3 } from "../d3.js";
 import { circleData, chainFlow, connectionSpan, filterByConnections } from "../insights.js";
 import { ecoAllowed } from "../data.js";
-import { DAPR_FAMILIES, ECOSYSTEM_ORDER, ecosystemColour } from "../palette.js";
+import { DAPR_FAMILIES, ECOSYSTEM_ORDER, ecosystemColour, sharedEcosystemColour } from "../palette.js";
 import { format, parse, liveLink } from "../state.js";
-import { countLabel, parseConn, formatConn } from "../ui.js";
+import { connEmptyMessage, countLabel, parseConn, formatConn } from "../ui.js";
 import { chainView } from "./chain.js";
 import { versionsView } from "./versions.js";
 import { h } from "../dom.js";
@@ -171,10 +171,11 @@ function clustersView(state, index, body, opts) {
       paint: ecosystemColour(p.ecosystem),
     })),
   ];
-  // A family still gets its own circle; its colour is the ecosystem every package in it shares.
+  // A family still gets its own circle, in the colour of the ecosystem its packages share. A family
+  // whose packages span ecosystems has no language of its own, so its circle stays neutral.
   const groups = families.map((name) => {
     const members = data.packages.filter((p) => (p.family ?? "Other") === name);
-    return { name, paint: ecosystemColour(members[0]?.ecosystem), ids: members.map((p) => p.id) };
+    return { name, paint: sharedEcosystemColour(members.map((p) => p.ecosystem)), ids: members.map((p) => p.id) };
   });
   body.append(h("p", { class: "muted" },
     "Each Dapr package family sits on its own circle. Repos are placed between the families they use. A line joins a repo to a package it uses."));
@@ -237,7 +238,7 @@ function circleView(state, index, body, opts) {
   h("p", { class: "muted" }, `Showing ${countLabel(data.repos.length)} of ${all.repos.length}.`));
   if (!data.repos.length) {
     body.append(emptyState(range
-      ? `No repo uses between ${range.min} and ${range.max} Dapr packages.`
+      ? connEmptyMessage(range)
       : "No Dapr packages in the selected ecosystems."));
     return undefined;
   }
