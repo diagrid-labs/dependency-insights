@@ -12,10 +12,18 @@ updates:
     # One pull request for every action rather than one each, so a quiet week
     # costs a single review. Dependabot rewrites both the SHA and the version
     # comment beside it.
+    #
+    # Majors are left out of the group on purpose. An update that matches no
+    # group gets its own pull request, so a breaking change arrives alone and
+    # readable instead of buried among patches: the first grouped run bumped
+    # actions/checkout three majors at once, which happened to be fine.
     groups:
       actions:
         patterns:
           - "*"
+        update-types:
+          - minor
+          - patch
     commit-message:
       prefix: ci
     labels:
@@ -29,10 +37,14 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Majors on their own, as above.
     groups:
       python:
         patterns:
           - "*"
+        update-types:
+          - minor
+          - patch
     commit-message:
       prefix: deps
     labels:
