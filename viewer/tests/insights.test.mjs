@@ -154,13 +154,14 @@ test("chainFlow diagrid keeps every Builds-on package under the limit and none a
   assert.equal(chainFlow(buildsOnIx, { category: "diagrid" }).nodes.some((n) => n.kind === "external"), false);
 });
 
-test("versionSpread direct", () => {
+test("versionSpread direct, including packages used by a single repo", () => {
   const v = versionSpread(ix, { category: "dapr" });
-  assert.deepEqual(v.map((r) => [r.name, r.versions]), [["Dapr.Client", ["1.15", "1.16"]]]);
+  assert.deepEqual(v.map((r) => [r.name, r.versions]),
+    [["Dapr.Client", ["1.15", "1.16"]], ["dapr", ["1.16"]], ["dapr-agents", ["0.9"]]]);
 });
 test("versionSpread with indirect", () => {
   assert.deepEqual(versionSpread(ix, { category: "dapr", indirect: true }).map((r) => r.name),
-    ["dapr", "dapr-agents", "Dapr.Client"]);
+    ["dapr", "dapr-agents", "Dapr.Client", "Dapr.Common"]);
 });
 test("versionSpread puts unpinned uses in their own column", () => {
   const mini = buildIndex({
@@ -174,7 +175,8 @@ test("versionSpread puts unpinned uses in their own column", () => {
   });
   const [row] = versionSpread(mini, { category: "dapr" });
   assert.deepEqual(row.versions, [null, "1.0"]);
-  assert.deepEqual(row.dots.find((d) => d.version == null), { repo: "o/b", version: null, spec: "^1" });
+  assert.deepEqual(row.dots.find((d) => d.version == null),
+    { repo: "o/b", version: null, spec: "^1", state: "uncomparable" });
 });
 test("versionSpread empty under an npm-only filter", () => {
   assert.deepEqual(versionSpread(ix, { category: "dapr", ecosystems: ["npm"] }), []);
@@ -322,4 +324,151 @@ test("filterByConnections can empty the circle", () => {
   const data = circleData(ix);
   const out = filterByConnections(data, { min: 99, max: 99 });
   assert.deepEqual([out.repos, out.packages, out.lines], [[], [], []]);
+});
+
+// ---- versionSpread: latest published version, who is behind, and packages a repo publishes ----
+
+const use = (repo, pkg, version, spec = null, direct = true) =>
+  ({ repo, package: pkg, version, versionSpec: spec, direct, source: "sbom" });
+const daprPkg = (name, latest) => ({
+  id: `pkg:pypi/${name}`, ecosystem: "pypi", name, category: "dapr", family: "Dapr Python",
+  ...(latest ? { latest } : {}),
+});
+const release = (version, publishedAt = null) => ({ version, publishedAt });
+
+const WF_LATEST = { stable: release("1.19.1", "2026-11-10T00:00:00Z"), prerelease: release("1.20.0-rc.1", "2026-12-09T00:00:00Z") };
+
+const spreadIx = buildIndex({
+  repos: [
+    { id: "o/a", org: "o", status: "ok" }, { id: "o/b", org: "o", status: "ok" },
+    { id: "o/c", org: "o", status: "ok" }, { id: "o/d", org: "o", status: "ok" },
+    { id: "o/pub", org: "o", status: "ok", produces: ["pkg:pypi/own"] },
+  ],
+  packages: [
+    daprPkg("wf", WF_LATEST),
+    daprPkg("solo", { stable: release("2.0.0"), prerelease: release("2.0.0") }),
+    daprPkg("nolatest", null),
+    daprPkg("own", { stable: release("9.0.0"), prerelease: null }),
+  ],
+  uses: [
+    use("o/a", "pkg:pypi/wf", "1.18.0"), use("o/b", "pkg:pypi/wf", "1.19.1"),
+    use("o/c", "pkg:pypi/wf", null, "^1"), use("o/d", "pkg:pypi/wf", "0.5.0-SNAPSHOT"),
+    use("o/a", "pkg:pypi/solo", "1.0.0"),
+    use("o/a", "pkg:pypi/nolatest", "1.0.0"), use("o/b", "pkg:pypi/nolatest", "2.0.0"),
+    use("o/pub", "pkg:pypi/own", "0.1.0"),
+  ],
+  links: [],
+});
+const rowFor = (name, opts = {}) => versionSpread(spreadIx, { category: "dapr", ...opts }).find((r) => r.name === name);
+const stateOf = (row, repo) => row.dots.find((d) => d.repo === repo).state;
+
+test("versionSpread counts repos behind the stable latest", () => {
+  const row = rowFor("wf");
+  assert.deepEqual(row.latest, release("1.19.1", "2026-11-10T00:00:00Z"));
+  assert.equal(row.behindRepos, 1);
+  assert.equal(row.repoCount, 4);
+  assert.equal(stateOf(row, "o/a"), "behind");
+});
+
+test("versionSpread calls a dot on the latest current", () => {
+  assert.equal(stateOf(rowFor("wf"), "o/b"), "current");
+});
+
+test("versionSpread will not compare an unpinned dot", () => {
+  assert.equal(stateOf(rowFor("wf"), "o/c"), "uncomparable");
+});
+
+test("versionSpread will not compare a snapshot dot", () => {
+  assert.equal(stateOf(rowFor("wf"), "o/d"), "uncomparable");
+});
+
+test("versionSpread counts the uncomparable dots on the row", () => {
+  assert.equal(rowFor("wf").uncomparable, 2);
+});
+
+test("versionSpread rc moves the latest to the pre-release", () => {
+  const row = rowFor("wf", { rc: true });
+  assert.deepEqual(row.latest, release("1.20.0-rc.1", "2026-12-09T00:00:00Z"));
+  assert.equal(row.behindRepos, 2);
+  assert.equal(stateOf(row, "o/b"), "behind");
+});
+
+test("versionSpread keeps a package used by one repo", () => {
+  assert.equal(rowFor("solo").repoCount, 1);
+});
+
+test("versionSpread leaves a row without a latest uncounted", () => {
+  const row = rowFor("nolatest");
+  assert.equal(row.latest, null);
+  assert.equal(row.behindRepos, 0);
+  assert.deepEqual(row.dots.map((d) => d.state), ["uncomparable", "uncomparable"]);
+});
+
+test("versionSpread drops a row when its only repo publishes the package", () => {
+  assert.equal(rowFor("own"), undefined);
+});
+
+test("versionSpread sorts by repos behind, then by repos using", () => {
+  // wf and solo both have one repo behind; wf has four repos, so it comes first.
+  assert.deepEqual(versionSpread(spreadIx, { category: "dapr" }).map((r) => [r.name, r.behindRepos]),
+    [["wf", 1], ["solo", 1], ["nolatest", 0]]);
+});
+
+test("versionSpread will not compare a go pseudo-version", () => {
+  const ix = buildIndex({
+    repos: [{ id: "o/a", org: "o", status: "ok" }],
+    packages: [{ id: "pkg:golang/github.com/dapr/go-sdk", ecosystem: "golang", name: "github.com/dapr/go-sdk",
+                 category: "dapr", family: "Dapr Go", latest: { stable: release("v1.16.0"), prerelease: null } }],
+    uses: [use("o/a", "pkg:golang/github.com/dapr/go-sdk", "v0.0.0-20261210092814-440a6acce2c3")],
+    links: [],
+  });
+  const [row] = versionSpread(ix, { category: "dapr" });
+  assert.equal(row.dots[0].state, "uncomparable");
+  assert.equal(row.behindRepos, 0);
+});
+
+test("versionSpread counts a repo on two versions behind once", () => {
+  const ix = buildIndex({
+    repos: [{ id: "o/a", org: "o", status: "ok" }],
+    packages: [daprPkg("wf", WF_LATEST)],
+    uses: [use("o/a", "pkg:pypi/wf", "1.18.0"), use("o/a", "pkg:pypi/wf", "1.19.1")],
+    links: [],
+  });
+  const [row] = versionSpread(ix, { category: "dapr" });
+  assert.equal(row.behindRepos, 1);
+  assert.equal(row.repoCount, 1);
+  assert.deepEqual(row.dots.map((d) => d.state), ["behind", "current"]);
+});
+
+test("versionSpread calls a dot above the active latest current", () => {
+  const ix = buildIndex({
+    repos: [{ id: "o/a", org: "o", status: "ok" }],
+    packages: [daprPkg("wf", WF_LATEST)],
+    uses: [use("o/a", "pkg:pypi/wf", "1.20.0-rc.1")],
+    links: [],
+  });
+  assert.equal(versionSpread(ix, { category: "dapr" })[0].dots[0].state, "current");
+});
+
+test("versionSpread counts indirect dots when indirect is on", () => {
+  const ix = buildIndex({
+    repos: [{ id: "o/a", org: "o", status: "ok" }],
+    packages: [daprPkg("wf", WF_LATEST)],
+    uses: [use("o/a", "pkg:pypi/wf", "1.18.0", null, false)],
+    links: [],
+  });
+  assert.equal(versionSpread(ix, { category: "dapr" }).length, 0);
+  assert.equal(versionSpread(ix, { category: "dapr", indirect: true })[0].behindRepos, 1);
+});
+
+test("versionSpread drops only the publishing repo's dot, keeping the row", () => {
+  const ix = buildIndex({
+    repos: [{ id: "o/a", org: "o", status: "ok" }, { id: "o/pub", org: "o", status: "ok", produces: ["pkg:pypi/wf"] }],
+    packages: [daprPkg("wf", WF_LATEST)],
+    uses: [use("o/a", "pkg:pypi/wf", "1.18.0"), use("o/pub", "pkg:pypi/wf", "1.0.0")],
+    links: [],
+  });
+  const [row] = versionSpread(ix, { category: "dapr" });
+  assert.deepEqual(row.dots.map((d) => d.repo), ["o/a"]);
+  assert.equal(row.repoCount, 1);
 });
