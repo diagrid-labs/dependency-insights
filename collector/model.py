@@ -23,6 +23,20 @@ class Package:
 
 
 @dataclass(frozen=True)
+class Release:
+    version: str
+    published_at: str | None
+
+
+@dataclass(frozen=True)
+class Latest:
+    """The newest published versions of a package: the stable one and the newest including
+    pre-releases. Either can be None, and a package nobody publishes has no Latest at all."""
+    stable: Release | None
+    prerelease: Release | None
+
+
+@dataclass(frozen=True)
 class Use:
     repo: str
     package: str
