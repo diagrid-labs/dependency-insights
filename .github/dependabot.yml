@@ -1,0 +1,39 @@
+# A pinned commit SHA does not update itself. The workflows pin astral-sh/setup-uv
+# by SHA so the tag cannot be repointed under us, and the cost of that is a pin
+# that goes stale in silence: setup-uv sat on an April 2025 commit until December
+# 2026. This is the half that keeps the pins moving.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # One pull request for every action rather than one each, so a quiet week
+    # costs a single review. Dependabot rewrites both the SHA and the version
+    # comment beside it.
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
+
+  # pyproject.toml and uv.lock together. Not the pip ecosystem: it leaves the
+  # lockfile untouched, and a second entry for this directory would open a
+  # duplicate pull request for every bump.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: deps
+    labels:
+      - dependencies
