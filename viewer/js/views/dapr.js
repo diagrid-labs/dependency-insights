@@ -11,7 +11,7 @@ import { DAPR_FAMILIES, ECOSYSTEM_ORDER, ecosystemColour, sharedEcosystemColour 
 import { format, parse, liveLink } from "../state.js";
 import { connEmptyMessage, countLabel, parseConn, formatConn } from "../ui.js";
 import { chainView } from "./chain.js";
-import { versionsView } from "./versions.js";
+import { versionsView, versionsChecks } from "./versions.js";
 import { h } from "../dom.js";
 import { clamp, ellipsize, fitLabels, pkgLabel, ECOSYSTEM_NAMES } from "../labels.js";
 import { closedNeighbourhood, drawnFindSet, findMatches, onFind, reportMatches } from "../find.js";
@@ -318,9 +318,10 @@ export function render(view, state, index, root) {
       type: "checkbox", checked: state.indirect,
       onchange: (e) => { location.hash = hashFor(parse(location.hash), { indirect: e.target.checked }); },
     }), "Include indirect uses");
+  const versionsTools = sub === "versions" ? versionsChecks(state, hashFor) : null;
   const body = h("div", {});
   root.append(h("h2", {}, "Dapr"),
-    h("div", { class: "subbar" }, subNav, h("span", { class: "subbar-tools" }, sub === "chain" ? familyFilter(state, index) : null, indirect)),
+    h("div", { class: "subbar" }, subNav, h("span", { class: "subbar-tools" }, sub === "chain" ? familyFilter(state, index) : null, versionsTools, indirect)),
     body);
 
   if (sub === "chain") return chainTab(state, index, body);

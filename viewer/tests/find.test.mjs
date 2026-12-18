@@ -165,19 +165,20 @@ const miniVersions = buildIndex({
 const miniRows = versionSpread(miniVersions, { category: "dapr" });
 test("versionRows has one row per dot and keeps the unpinned range", () => {
   assert.deepEqual(versionRows(miniRows), [
-    ["pkg:npm/x", "x", "Dapr JS", "o/b", "", "^1"],
-    ["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0", ""],
+    ["pkg:npm/x", "x", "Dapr JS", "o/b", "", "^1", "", "", "unknown"],
+    ["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0", "", "", "", "unknown"],
   ]);
 });
 test("versionRows keeps only lit dots under find", () => {
   const lit = versionsLit(miniRows, findMatches(miniVersions, "o/a"));
-  assert.deepEqual(versionRows(miniRows, lit), [["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0", ""]]);
+  assert.deepEqual(versionRows(miniRows, lit), [["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0", "", "", "", "unknown"]]);
 });
 test("versionsExport summarises, names the file and disables when empty", () => {
   const all = versionsExport(miniRows, null, { fileName: "dapr-versions" });
   assert.equal(all.filename, "dapr-versions.csv");
   assert.equal(all.summary, "2 rows shown");
-  assert.ok(all.text.startsWith("package_id,package_name,family,repo,version,version_spec\r\n"));
+  assert.ok(all.text.startsWith(
+    "package_id,package_name,family,repo,version,version_spec,latest,latest_published_at,behind\r\n"));
   const lit = versionsLit(miniRows, findMatches(miniVersions, "o/a"));
   const one = versionsExport(miniRows, lit, { findText: "o/a", fileName: "dapr-versions" });
   assert.equal(one.summary, '1 row: find "o/a"');
@@ -201,4 +202,54 @@ test("chainPathSplit splits a node's path into the links before and after it", (
 test("linkSplitText names in and out, and the total", () => {
   assert.equal(linkSplitText(2, 1), "2 in, 1 out");
   assert.equal(linkSplitText(0, 1), "0 in, 1 out");
+});
+
+// ---- the latest version and the behind flag in the Versions export ----
+
+const exportIndex = (latest) => buildIndex({
+  repos: [{ id: "o/a", org: "o" }, { id: "o/b", org: "o" }, { id: "o/c", org: "o" }],
+  packages: [{ id: "pkg:npm/x", ecosystem: "npm", name: "x", category: "dapr", family: "Dapr JS", ...(latest ? { latest } : {}) }],
+  uses: [
+    { repo: "o/a", package: "pkg:npm/x", version: "1.0.0", versionSpec: null, direct: true, source: "sbom" },
+    { repo: "o/b", package: "pkg:npm/x", version: "2.0.0", versionSpec: null, direct: true, source: "sbom" },
+    { repo: "o/c", package: "pkg:npm/x", version: null, versionSpec: "^1", direct: true, source: "sbom" },
+  ],
+  links: [],
+});
+const LATEST = {
+  stable: { version: "2.0.0", publishedAt: "2026-11-10T00:00:00Z" },
+  prerelease: { version: "2.1.0-rc.1", publishedAt: "2026-12-01T00:00:00Z" },
+};
+const exportRows = (opts = {}) => versionSpread(exportIndex(LATEST), { category: "dapr", ...opts });
+
+test("versionRows carries the latest version, its date and the behind flag", () => {
+  assert.deepEqual(versionRows(exportRows()), [
+    ["pkg:npm/x", "x", "Dapr JS", "o/c", "", "^1", "2.0.0", "2026-11-10T00:00:00Z", "unknown"],
+    ["pkg:npm/x", "x", "Dapr JS", "o/a", "1.0.0", "", "2.0.0", "2026-11-10T00:00:00Z", "yes"],
+    ["pkg:npm/x", "x", "Dapr JS", "o/b", "2.0.0", "", "2.0.0", "2026-11-10T00:00:00Z", "no"],
+  ]);
+});
+
+test("versionRows exports the latest the reader is looking at, not always the stable one", () => {
+  const byRepo = Object.fromEntries(versionRows(exportRows({ rc: true })).map((r) => [r[3], r]));
+  assert.deepEqual(byRepo["o/b"].slice(6), ["2.1.0-rc.1", "2026-12-01T00:00:00Z", "yes"]);
+});
+
+test("versionRows leaves the latest empty and behind unknown when there is none", () => {
+  const rows = versionSpread(exportIndex(null), { category: "dapr" });
+  assert.deepEqual(versionRows(rows).map((r) => r.slice(6)),
+    [["", "", "unknown"], ["", "", "unknown"], ["", "", "unknown"]]);
+});
+
+test("versionsExport names the new columns in its header", () => {
+  const out = versionsExport(exportRows(), null, { fileName: "dapr-versions" });
+  assert.ok(out.text.startsWith(
+    "package_id,package_name,family,repo,version,version_spec,latest,latest_published_at,behind\r\n"));
+});
+
+test("the new columns get the same csv escaping as the rest", () => {
+  // A version can't really start with "=", but the escaping must not depend on which column it is.
+  const rows = versionSpread(exportIndex({ stable: { version: "=cmd", publishedAt: null }, prerelease: null }),
+    { category: "dapr" });
+  assert.ok(versionsExport(rows, null, { fileName: "x" }).text.includes("'=cmd"));
 });

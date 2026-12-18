@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   buildIndex, dependenciesOf, usersOf, pathTo, search, exportUrls, totals, topPackages, loadGraph,
+  compareVersions, isPrerelease, isPseudoVersion, stripMetadata,
 } from "../js/data.js";
 
 const graph = JSON.parse(readFileSync(new URL("./fixtures/graph.json", import.meta.url), "utf8"));
@@ -184,14 +185,14 @@ test("registry links need a truthy fromVersion in both via and dependenciesOf", 
   assert.deepEqual(usersOf(i, "p:b")[0].via, []);
 });
 
-test("versions sort numerically per segment, null last", () => {
+test("versions sort numerically per segment, a pre-release below its release, null last", () => {
   const g = {
     repos: [{ id: "r/x", status: "ok" }],
     packages: [{ id: "p:a", ecosystem: "npm", name: "a", category: "external" }],
     uses: ["1.10.0", "1.9.0", null, "1.9.0-rc1", "1.2"].map((version) => ({ repo: "r/x", package: "p:a", version, direct: true })),
     links: [],
   };
-  assert.deepEqual(usersOf(buildIndex(g), "p:a")[0].versions, ["1.2", "1.9.0", "1.9.0-rc1", "1.10.0", null]);
+  assert.deepEqual(usersOf(buildIndex(g), "p:a")[0].versions, ["1.2", "1.9.0-rc1", "1.9.0", "1.10.0", null]);
 });
 
 test("ecosystemsOf lists every ecosystem, sorted", async () => {
@@ -274,4 +275,53 @@ test("viaOf names linking packages even when the repo also uses the package dire
   const { viaOf } = await import("../js/data.js");
   assert.deepEqual(viaOf(idx, "org/a", "pkg:pypi/dapr-ext-workflow"), ["pkg:pypi/diagrid"]);
   assert.deepEqual(viaOf(idx, "org/b", "pkg:pypi/dapr-ext-workflow"), []);
+});
+
+
+// ---- version comparison ----
+// The same table as tests/test_versions.py: the collector and the viewer must agree.
+
+for (const version of ["1.19.0-rc.6", "1.8.0-rc-1", "1.19.0rc1", "2.0.0a3", "1.0.0.dev4",
+  "0.5.0-SNAPSHOT", "1.0.0-M1", "1.0.0-beta", "1.17.0.dev117"]) {
+  test(`isPrerelease: ${version}`, () => assert.equal(isPrerelease(version), true));
+}
+
+for (const version of ["1.19.1", "v1.16.0", "0.10.12", "1.19.1+build.5"]) {
+  test(`isPrerelease: not ${version}`, () => assert.equal(isPrerelease(version), false));
+}
+
+for (const version of ["v0.0.0-20261210092814-440a6acce2c3", "v1.16.1-0.20261113205831-012f725a57b7"]) {
+  test(`isPseudoVersion: ${version}`, () => assert.equal(isPseudoVersion(version), true));
+}
+
+for (const version of ["v1.16.0", "1.19.0-rc.6", "0.5.0-SNAPSHOT"]) {
+  test(`isPseudoVersion: not ${version}`, () => assert.equal(isPseudoVersion(version), false));
+}
+
+for (const [high, low] of [
+  ["1.16.0", "1.16.0-rc.1"],   // a release outranks its own pre-release
+  ["1.9.0", "1.9.0rc2"],       // PEP 440, no separator
+  ["1.19.3", "1.18.3"],
+  ["1.10.0", "1.9.0"],         // numeric, not lexical
+  ["v1.16.0", "v1.15.9"],
+  ["1.19.0-rc.6", "1.19.0-rc.4"],
+  ["0.5.0", "0.5.0-SNAPSHOT"],
+  ["1.2.3.4.5", "1.2.3.4.0"],  // release parts past the fourth still count
+  ["1.2.3.4.5", "1.2.3.4"],
+]) {
+  test(`compareVersions: ${high} above ${low}`, () => {
+    assert.equal(compareVersions(high, low), 1);
+    assert.equal(compareVersions(low, high), -1);
+  });
+}
+
+test("compareVersions ignores build metadata", () => {
+  assert.equal(compareVersions("1.19.1", "1.19.1+build.5"), 0);
+  assert.equal(stripMetadata("v1.19.1+incompatible"), "1.19.1");
+});
+
+test("compareVersions keeps its null contract", () => {
+  assert.equal(compareVersions(null, "1.0.0"), 1);
+  assert.equal(compareVersions("1.0.0", null), -1);
+  assert.equal(compareVersions(null, null), 0);
 });

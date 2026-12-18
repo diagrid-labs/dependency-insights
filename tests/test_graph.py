@@ -121,9 +121,11 @@ def test_collect_output_matches_schema(fake_client):
     assert doc["orgs"] == ["diagrid-labs"]
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", doc["generatedAt"])
     assert [r["id"] for r in doc["repos"]] == ["diagrid-labs/dotnet-demo", "diagrid-labs/py-demo"]
+    # src/App/App.csproj names a package this repo builds, so it is listed as produced.
     assert doc["repos"][0] == {"id": "diagrid-labs/dotnet-demo", "org": "diagrid-labs",
                                "url": "https://github.com/diagrid-labs/dotnet-demo", "language": "Python",
-                               "ref": "main", "sha": fake_sha("dotnet-demo"), "status": "ok"}
+                               "ref": "main", "sha": fake_sha("dotnet-demo"), "status": "ok",
+                               "produces": ["pkg:nuget/app"]}
 
 
 def test_collect_fills_dotnet_versions_and_expands_nuget(fake_client):
@@ -330,3 +332,76 @@ def test_summary_lists_repos_per_family():
     for p in doc["packages"]:
         p["family"] = None if p["category"] == "external" else "Dapr Python"
     assert "repos per family: Dapr Python " in summary(doc)
+
+
+# ---- latest published versions and what a repo publishes ----
+
+DEPSDEV = "https://api.deps.dev/v3/systems/{system}/packages/{name}"
+
+
+def depsdev_versions(*pairs):
+    """A deps.dev package response: (version, isDefault, publishedAt)."""
+    return {"versions": [{"versionKey": {"version": v}, "isDefault": d, "publishedAt": at}
+                         for v, d, at in pairs]}
+
+
+def dotnet_only_client(tmp_path, extra=None):
+    """One .NET repo: Dapr.Workflow (dapr), System.Text.Json (external), Dapr.Common via the nuspec."""
+    handler = make_handler(
+        repos=["dotnet-demo"],
+        sboms={"dotnet-demo": dotnet_sbom("diagrid-labs/dotnet-demo")},
+        trees={"dotnet-demo": ["Directory.Packages.props", "README.md"]},
+        contents={("dotnet-demo", "Directory.Packages.props"): PROPS},
+        extra={"https://api.nuget.org/v3-flatcontainer/dapr.workflow/1.16.1/dapr.workflow.nuspec":
+               httpx.Response(200, text=NUSPEC), **(extra or {})},
+    )
+    return client(tmp_path, handler)
+
+
+WORKFLOW_LATEST = {DEPSDEV.format(system="NUGET", name="Dapr.Workflow"): httpx.Response(
+    200, json=depsdev_versions(("1.19.1", True, "2026-11-10T00:00:00Z"),
+                               ("1.20.0-rc.1", False, "2026-12-09T00:00:00Z")))}
+
+
+def test_latest_is_emitted_for_dapr_and_diagrid_packages(tmp_path):
+    doc = collect(dotnet_only_client(tmp_path, WORKFLOW_LATEST), ["diagrid-labs"])
+    dapr = next(p for p in doc["packages"] if p["id"] == "pkg:nuget/dapr.workflow")
+    assert dapr["latest"]["stable"] == {"version": "1.19.1", "publishedAt": "2026-11-10T00:00:00Z"}
+    assert dapr["latest"]["prerelease"] == {"version": "1.20.0-rc.1", "publishedAt": "2026-12-09T00:00:00Z"}
+
+
+def test_external_packages_have_no_latest(tmp_path):
+    doc = collect(dotnet_only_client(tmp_path, WORKFLOW_LATEST), ["diagrid-labs"])
+    external = next(p for p in doc["packages"] if p["id"] == "pkg:nuget/system.text.json")
+    assert "latest" not in external
+
+
+def test_a_failed_lookup_leaves_the_package_without_latest(tmp_path):
+    registry.reset()
+    failing = {DEPSDEV.format(system="NUGET", name="Dapr.Workflow"): httpx.Response(500)}
+    doc = collect(dotnet_only_client(tmp_path, failing), ["diagrid-labs"])
+    dapr = next(p for p in doc["packages"] if p["id"] == "pkg:nuget/dapr.workflow")
+    assert "latest" not in dapr
+    assert registry.failed_count() >= 1
+
+
+def test_summary_counts_packages_with_a_latest(tmp_path):
+    doc = collect(dotnet_only_client(tmp_path, WORKFLOW_LATEST), ["diagrid-labs"])
+    assert "packages with a latest version: 1 of 2" in summary(doc)
+
+
+def test_repos_carry_what_they_produce(tmp_path):
+    handler = make_handler(
+        repos=["python-ai"],
+        sboms={"python-ai": SBOM_LOCKED},
+        trees={"python-ai": ["pyproject.toml", "README.md"]},
+        contents={("python-ai", "pyproject.toml"): '[project]\nname = "diagrid-core"\n'},
+    )
+    doc = collect(client(tmp_path, handler), ["diagrid-labs"])
+    repo = next(r for r in doc["repos"] if r["id"] == "diagrid-labs/python-ai")
+    assert repo["produces"] == ["pkg:pypi/diagrid-core"]
+
+
+def test_a_repo_that_publishes_nothing_has_no_produces_key(tmp_path):
+    doc = collect(dotnet_only_client(tmp_path), ["diagrid-labs"])
+    assert "produces" not in doc["repos"][0]

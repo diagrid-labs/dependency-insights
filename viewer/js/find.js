@@ -250,17 +250,25 @@ export function versionsLit(rows, matches) {
   return { rows: litRows, dots: litDots, count: packages + repos.size };
 }
 
-const VERSIONS_HEADER = ["package_id", "package_name", "family", "repo", "version", "version_spec"];
+const VERSIONS_HEADER = ["package_id", "package_name", "family", "repo", "version", "version_spec",
+  "latest", "latest_published_at", "behind"];
+// "unknown" keeps "nothing to compare against" apart from "up to date": an unpinned range, an
+// unknown version, a snapshot, a commit, or a package no registry could answer for.
+const BEHIND = { behind: "yes", current: "no", uncomparable: "unknown" };
 
-// CSV rows [package_id, package_name, family, repo, version, version_spec] for the dots of `rows`, in the order
-// given (the order the table draws them). An unpinned dot has an empty version and its range in version_spec.
+// CSV rows [package_id, package_name, family, repo, version, version_spec, latest, latest_published_at,
+// behind] for the dots of `rows`, in the order given (the order the table draws them). An unpinned dot has an
+// empty version and its range in version_spec. `latest` is the one the view is showing, so it follows the
+// release-candidate toggle. Filter on `behind` to get the list of updates to make.
 // With `lit` (a versionsLit result) only lit dots are kept. `nameOf` gives the name the table shows for a row.
 export function versionRows(rows, lit = null, nameOf = (r) => r.name) {
   const out = [];
   for (const row of rows) {
     for (const d of row.dots) {
       if (lit && !lit.dots.has(dotKey(row.id, d.repo, d.version))) continue;
-      out.push([row.id, nameOf(row), row.family ?? "", d.repo, d.version ?? "", d.version == null ? (d.spec ?? "") : ""]);
+      out.push([row.id, nameOf(row), row.family ?? "", d.repo, d.version ?? "",
+        d.version == null ? (d.spec ?? "") : "",
+        row.latest?.version ?? "", row.latest?.publishedAt ?? "", BEHIND[d.state] ?? "unknown"]);
     }
   }
   return out;

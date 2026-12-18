@@ -7,6 +7,7 @@ test("state round-trips", () => {
     view: "search", repo: "org/a", pkg: "pkg:maven/com.x:y", q: "Dapr & co=1,#", eco: ["npm", "pypi"],
     cat: ["dapr"], direct: true, path: ["pkg:pypi/diagrid", "pkg:pypi/dapr"],
     sub: "table", family: "Dapr .NET", indirect: true, log: true, find: "ag&ents", conn: "3-5",
+    rc: true, behind: true,
   };
   assert.deepEqual(parse(format(s)), s);
 });
@@ -14,7 +15,7 @@ test("state round-trips", () => {
 test("state round-trips defaults and empty arrays", () => {
   const d = parse("");
   assert.deepEqual(d, { view: "overview", repo: null, pkg: null, q: "", eco: null, cat: null, direct: false, path: [],
-    sub: null, family: null, indirect: false, log: false, find: "", conn: null });
+    sub: null, family: null, indirect: false, log: false, find: "", conn: null, rc: false, behind: false });
   assert.deepEqual(parse(format(d)), d);
   const e = { ...d, eco: [], cat: [] };
   assert.deepEqual(parse(format(e)), e);
@@ -75,4 +76,18 @@ test("liveLink builds the next hash from the hash at click time", async () => {
   click({ defaultPrevented: false, button: 0, metaKey: true, preventDefault: () => { throw new Error("no"); } });
   assert.equal(location.hash, before);
   delete globalThis.location;
+});
+
+test("rc and behind round-trip through the hash", () => {
+  assert.equal(format({ view: "dapr", sub: "versions", rc: true, behind: true }),
+    "#view=dapr&sub=versions&rc=1&behind=1");
+  const s = parse("#view=dapr&sub=versions&rc=1&behind=1");
+  assert.equal(s.rc, true);
+  assert.equal(s.behind, true);
+});
+
+test("rc and behind stay out of the hash when off", () => {
+  assert.equal(format({ view: "dapr", sub: "versions" }), "#view=dapr&sub=versions");
+  assert.equal(parse("#view=dapr").rc, false);
+  assert.equal(parse("#view=dapr").behind, false);
 });

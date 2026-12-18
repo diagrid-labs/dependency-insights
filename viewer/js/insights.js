@@ -4,7 +4,7 @@
 //   Diagrid and Dapr chains  chainFlow, diagridFlow
 //   Overview family flow     familyFlow
 //   Versions views           versionSpread
-import { ecoAllowed, dependenciesOf, compareVersions } from "./data.js";
+import { ecoAllowed, dependenciesOf, compareVersions, isPseudoVersion } from "./data.js";
 import { DAPR_FAMILIES, ECOSYSTEM_ORDER } from "./palette.js";
 import { pkgLabel, ECOSYSTEM_NAMES } from "./labels.js";
 
@@ -335,27 +335,57 @@ export const diagridFlow = (index, opts = {}) => chainFlow(index, { ...opts, cat
 // `minRepos` distinct repos (direct uses, or indirect too when `indirect`). `versions` holds the
 // distinct versions, unpinned (null) first and then ascending. `dots` has one entry per repo and
 // version; `spec` is the version range when the version is null. Rows sort by repo count, then name.
-export function versionSpread(index, { category, ecosystems = null, indirect = false, minRepos = 2 } = {}) {
+// A Maven snapshot is a moving build, not a release: it sorts below its own release but may be
+// ahead of it. Like an unpinned range, it cannot honestly be placed against a point version.
+const SNAPSHOT = /-snapshot$/i;
+
+/** "behind", "current" (on or above the latest) or "uncomparable" for one use of a package. */
+function dotState(version, latest) {
+  if (latest == null || version == null) return "uncomparable";
+  if (isPseudoVersion(version) || SNAPSHOT.test(version)) return "uncomparable";
+  return compareVersions(version, latest.version) < 0 ? "behind" : "current";
+}
+
+/** The latest the reader asked for: the pre-release one when rc is on, otherwise the stable one. */
+function activeLatest(pkg, rc) {
+  const latest = pkg.latest;
+  if (!latest) return null;
+  const chosen = rc ? (latest.prerelease ?? latest.stable) : latest.stable;
+  return chosen ? { version: chosen.version, publishedAt: chosen.publishedAt ?? null } : null;
+}
+
+export function versionSpread(index, { category, ecosystems = null, indirect = false, rc = false, minRepos = 1 } = {}) {
   const allowed = ecoAllowed(ecosystems);
   const rows = [];
   for (const pkg of index.packages.values()) {
     if (pkg.category !== category || !allowed(pkg.ecosystem)) continue;
+    const latest = activeLatest(pkg, rc);
     const dots = [];
     const seen = new Set();
     for (const u of index.usesByPkg.get(pkg.id) || []) {
       if (!indirect && !u.direct) continue;
+      // A repo cannot bump a package it publishes itself, so that dot is not work to do.
+      if ((index.repos.get(u.repo)?.produces ?? []).includes(pkg.id)) continue;
       const version = u.version ?? null;
       const key = `${u.repo}\0${version}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      dots.push({ repo: u.repo, version, spec: version == null ? (u.versionSpec ?? null) : null });
+      dots.push({ repo: u.repo, version, spec: version == null ? (u.versionSpec ?? null) : null,
+                  state: dotState(version, latest) });
     }
-    if (new Set(dots.map((d) => d.repo)).size < minRepos) continue;
+    const repos = new Set(dots.map((d) => d.repo));
+    if (repos.size < minRepos) continue;
     const versions = [...new Set(dots.map((d) => d.version))]
       .sort((a, b) => (a == null ? (b == null ? 0 : -1) : b == null ? 1 : compareVersions(a, b)));
     dots.sort((a, b) => versions.indexOf(a.version) - versions.indexOf(b.version) || cmp(a.repo, b.repo));
-    rows.push({ id: pkg.id, name: pkg.name, family: pkg.family ?? null, ecosystem: pkg.ecosystem, versions, dots });
+    const behindRepos = new Set(dots.filter((d) => d.state === "behind").map((d) => d.repo)).size;
+    // A repo counts as not compared only when none of its dots could be placed, so the three
+    // numbers never double-count a repo that sits on two versions.
+    const uncomparable = [...repos].filter((repo) =>
+      dots.every((d) => d.repo !== repo || d.state === "uncomparable")).length;
+    rows.push({ id: pkg.id, name: pkg.name, family: pkg.family ?? null, ecosystem: pkg.ecosystem,
+                versions, dots, latest, behindRepos, repoCount: repos.size, uncomparable });
   }
-  const repoCount = (r) => new Set(r.dots.map((d) => d.repo)).size;
-  return rows.sort((a, b) => repoCount(b) - repoCount(a) || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id));
+  return rows.sort((a, b) => b.behindRepos - a.behindRepos || b.repoCount - a.repoCount
+    || cmp(lower(a.name), lower(b.name)) || cmp(a.id, b.id));
 }

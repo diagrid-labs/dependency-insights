@@ -341,6 +341,15 @@ main h4 { margin: 1rem 0 0.35rem; font-size: 0.95rem; }
 .vs-dot { display: inline-block; box-sizing: border-box; width: 12px; height: 12px; margin-right: 0.35rem; border-radius: 50%; border: 2px solid var(--vs-colour); background: var(--vs-colour); vertical-align: middle; }
 .vs-dots .vs-dot { margin-right: 0; }
 .vs-dot.older { background: transparent; }
+/* Not compared: unpinned, unknown, a snapshot or a commit. A dashed ring, so it reads as a
+   third state without relying on colour. */
+.vs-dot.unknown { background: transparent; border-style: dashed; border-color: var(--muted); }
+/* The latest published version with no repo on it: a tick on the axis, never a dot. */
+.vs-slot { display: block; width: 100%; height: 12px; border-bottom: 2px dotted var(--muted); }
+.vs-col.vs-latest .vs-version { color: var(--text); font-weight: 600; }
+.vs-tag { font-size: 0.7em; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.vs-summary { display: block; font-size: 0.85em; color: var(--muted); margin-top: 0.15rem; }
+.vs-summary.behind { color: var(--text); }
 .vs-dot:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .legend .vs-dot { vertical-align: -1px; }
 .vs-dapr { --vs-colour: var(--cat-dapr); }
