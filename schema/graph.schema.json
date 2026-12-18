@@ -4,70 +4,269 @@
   "title": "Dependency graph",
   "type": "object",
   "additionalProperties": false,
-  "required": ["generatedAt", "orgs", "repos", "packages", "uses", "links"],
+  "required": [
+    "generatedAt",
+    "orgs",
+    "repos",
+    "packages",
+    "uses",
+    "links"
+  ],
   "properties": {
-    "generatedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
-    "orgs": { "type": "array", "items": { "type": "string" } },
-    "repos": { "type": "array", "items": { "$ref": "#/$defs/repo" } },
-    "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
-    "uses": { "type": "array", "items": { "$ref": "#/$defs/use" } },
-    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } }
+    "generatedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "orgs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/repo"
+      }
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package"
+      }
+    },
+    "uses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/use"
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/link"
+      }
+    }
   },
   "$defs": {
-    "nullableString": { "type": ["string", "null"] },
-    "packageId": { "type": "string", "pattern": "^pkg:[a-z0-9.+-]+/.+" },
-    "source": { "enum": ["sbom", "cpm", "maven", "project-sdk", "deps.dev", "nuget.org"] },
-    "linkSource": { "enum": ["sbom", "deps.dev", "nuget.org"] },
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "packageId": {
+      "type": "string",
+      "pattern": "^pkg:[a-z0-9.+-]+/.+"
+    },
+    "source": {
+      "enum": [
+        "sbom",
+        "cpm",
+        "maven",
+        "project-sdk",
+        "deps.dev",
+        "nuget.org"
+      ]
+    },
+    "linkSource": {
+      "enum": [
+        "sbom",
+        "deps.dev",
+        "nuget.org"
+      ]
+    },
     "repo": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "org", "url", "language", "ref", "sha", "status"],
+      "required": [
+        "id",
+        "org",
+        "url",
+        "language",
+        "ref",
+        "sha",
+        "status"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "org": { "type": "string" },
-        "url": { "type": "string" },
-        "language": { "$ref": "#/$defs/nullableString" },
-        "ref": { "$ref": "#/$defs/nullableString" },
-        "sha": { "$ref": "#/$defs/nullableString" },
-        "status": { "enum": ["ok", "no-graph", "error"] }
+        "id": {
+          "type": "string"
+        },
+        "org": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "language": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "ref": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "sha": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "no-graph",
+            "error"
+          ]
+        },
+        "produces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/packageId"
+          }
+        }
       }
     },
     "package": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "ecosystem", "name", "category"],
+      "required": [
+        "id",
+        "ecosystem",
+        "name",
+        "category"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/packageId" },
-        "ecosystem": { "type": "string" },
-        "name": { "type": "string" },
-        "category": { "enum": ["diagrid", "dapr", "external"] },
-        "family": { "type": ["string", "null"] }
+        "id": {
+          "$ref": "#/$defs/packageId"
+        },
+        "ecosystem": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "diagrid",
+            "dapr",
+            "external"
+          ]
+        },
+        "family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latest": {
+          "$ref": "#/$defs/latest"
+        }
       }
     },
     "use": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repo", "package", "version", "versionSpec", "direct", "source"],
+      "required": [
+        "repo",
+        "package",
+        "version",
+        "versionSpec",
+        "direct",
+        "source"
+      ],
       "properties": {
-        "repo": { "type": "string" },
-        "package": { "$ref": "#/$defs/packageId" },
-        "version": { "$ref": "#/$defs/nullableString" },
-        "versionSpec": { "$ref": "#/$defs/nullableString" },
-        "direct": { "type": "boolean" },
-        "source": { "$ref": "#/$defs/source" }
+        "repo": {
+          "type": "string"
+        },
+        "package": {
+          "$ref": "#/$defs/packageId"
+        },
+        "version": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "versionSpec": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "direct": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        }
       }
     },
     "link": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repo", "from", "fromVersion", "to", "toVersion", "source"],
+      "required": [
+        "repo",
+        "from",
+        "fromVersion",
+        "to",
+        "toVersion",
+        "source"
+      ],
       "properties": {
-        "repo": { "$ref": "#/$defs/nullableString" },
-        "from": { "$ref": "#/$defs/packageId" },
-        "fromVersion": { "$ref": "#/$defs/nullableString" },
-        "to": { "$ref": "#/$defs/packageId" },
-        "toVersion": { "$ref": "#/$defs/nullableString" },
-        "source": { "$ref": "#/$defs/linkSource" }
+        "repo": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "from": {
+          "$ref": "#/$defs/packageId"
+        },
+        "fromVersion": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "to": {
+          "$ref": "#/$defs/packageId"
+        },
+        "toVersion": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "source": {
+          "$ref": "#/$defs/linkSource"
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "publishedAt"
+      ],
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "publishedAt": {
+          "$ref": "#/$defs/nullableString"
+        }
+      }
+    },
+    "latest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stable",
+        "prerelease"
+      ],
+      "properties": {
+        "stable": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/release"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prerelease": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/release"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       }
     }
   }

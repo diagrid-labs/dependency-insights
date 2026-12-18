@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
-from . import config, depsdev, dotnet, github, maven, produces, purl, registry
+from . import config, depsdev, dotnet, github, latest, maven, produces, purl, registry
 from .http import Client
 from .model import Link, Package, Repo, Use
 from .sbom import parse_sbom
@@ -92,6 +92,14 @@ def _package_from_id(package_id: str) -> Package:
     return Package(package_id, ecosystem, name, category, purl.family_of(ecosystem, name, category))
 
 
+def _release_json(release) -> dict | None:
+    return None if release is None else {"version": release.version, "publishedAt": release.published_at}
+
+
+def _latest_json(found) -> dict:
+    return {"stable": _release_json(found.stable), "prerelease": _release_json(found.prerelease)}
+
+
 def collect(client: Client, orgs: Iterable[str], only_repo: str | None = None) -> dict:
     orgs = list(orgs)
     repos: list[Repo] = []
@@ -143,17 +151,21 @@ def collect(client: Client, orgs: Iterable[str], only_repo: str | None = None) -
         if package_id not in packages:
             packages[package_id] = _package_from_id(package_id)
 
+    # The newest published version of every package we care about. Mutable data, so never cached.
+    latest_by_id = latest.fetch_all(client, [p for p in packages.values() if p.category in ("diagrid", "dapr")])
+
     return {
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "orgs": orgs,
         "repos": [
             {"id": r.id, "org": r.org, "url": r.url, "language": r.language, "ref": r.ref, "sha": r.sha,
-             "status": r.status}
+             "status": r.status, **({"produces": list(r.produces)} if r.produces else {})}
             for r in out_repos
         ],
         "packages": [
             {"id": p.id, "ecosystem": p.ecosystem, "name": p.name, "category": p.category,
-             "family": p.family}
+             "family": p.family,
+             **({"latest": _latest_json(latest_by_id[p.id])} if p.id in latest_by_id else {})}
             for p in sorted(packages.values(), key=lambda p: p.id)
         ],
         "uses": [
@@ -189,6 +201,8 @@ def summary(doc: dict, failed_lookups: int = 0) -> str:
     unknown = sum(1 for u in doc["uses"] if u["version"] is None and u["versionSpec"] is None)
     ranges = sum(1 for u in doc["uses"] if u["version"] is None and u["versionSpec"] is not None)
     with_deps = {u["repo"] for u in doc["uses"]}
+    ours = [p for p in doc["packages"] if p["category"] in ("diagrid", "dapr")]
+    with_latest = sum(1 for p in ours if p.get("latest"))
     lines = [
         f"repos: {len(doc['repos'])} (" + ", ".join(f"{s} {status[s]}" for s in STATUSES) + ")",
         f"repos with dependencies: {len(with_deps)}",
@@ -199,6 +213,7 @@ def summary(doc: dict, failed_lookups: int = 0) -> str:
         "package uses by category: " + ", ".join(f"{c} {use_cats[c]}" for c in CATEGORIES),
         "package uses by ecosystem: " + ", ".join(f"{e} {n}" for e, n in sorted(use_ecos.items())),
         "repos per family: " + ", ".join(f"{f} {len(r)}" for f, r in by_family),
+        f"packages with a latest version: {with_latest} of {len(ours)}",
         f"links: {len(doc['links'])}",
         f"unknown versions: {unknown}",
         f"range-only versions: {ranges}",

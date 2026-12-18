@@ -18,6 +18,10 @@ MIN_PACKAGES = 500
 # "Which repos use this package" is answered from `uses`; an empty one is a page that says nobody
 # uses anything. Today's graph holds about 18,000.
 MIN_USES = 2000
+# A total deps.dev outage: every Dapr and Diagrid package lost its latest version, so the Versions
+# views would show nothing to act on. A partial failure deliberately passes — the rows that kept a
+# latest still work, and the alternative is leaving a stale site up whenever one lookup fails.
+MIN_LATEST_PACKAGES = 20
 # Schema errors come in families; the first few say enough to find the cause.
 MAX_SCHEMA_PROBLEMS = 5
 
@@ -44,6 +48,10 @@ def problems(doc: dict) -> list[str]:
     uses = len(_items(doc, "uses"))
     if uses < MIN_USES:
         found.append(f"only {uses} uses, need at least {MIN_USES}")
+    ours = [p for p in _items(doc, "packages")
+            if isinstance(p, dict) and p.get("category") in ("diagrid", "dapr")]
+    if len(ours) >= MIN_LATEST_PACKAGES and not any(p.get("latest") for p in ours):
+        found.append(f"none of the {len(ours)} Dapr and Diagrid packages has a latest version")
     return found
 
 

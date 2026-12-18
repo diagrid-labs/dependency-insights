@@ -63,3 +63,32 @@ def test_main_accepts_a_good_graph(tmp_path):
     p = tmp_path / "graph.json"
     p.write_text(json.dumps(doc()), encoding="utf-8")
     assert main([str(p)]) == 0
+
+
+def doc_with_dapr(dapr_packages=25, with_latest=0, **kw):
+    """A graph plus `dapr_packages` Dapr packages, `with_latest` of them carrying a latest version."""
+    out = doc(**kw)
+    for i in range(dapr_packages):
+        package = {"id": f"pkg:pypi/dapr-x{i}", "ecosystem": "pypi", "name": f"dapr-x{i}",
+                   "category": "dapr", "family": "Dapr Python"}
+        if i < with_latest:
+            package["latest"] = {"stable": {"version": "1.0.0", "publishedAt": None}, "prerelease": None}
+        out["packages"].append(package)
+    return out
+
+
+def test_a_total_latest_outage_is_not_fit_to_publish():
+    assert any("latest" in p for p in problems(doc_with_dapr(dapr_packages=25, with_latest=0)))
+
+
+def test_a_partial_latest_outage_publishes():
+    assert not any("latest" in p for p in problems(doc_with_dapr(dapr_packages=25, with_latest=1)))
+
+
+def test_too_few_dapr_packages_to_call_it_an_outage():
+    assert not any("latest" in p for p in problems(doc_with_dapr(dapr_packages=19, with_latest=0)))
+
+
+def test_a_graph_without_the_new_fields_still_validates():
+    # an older data file: no latest, no produces
+    assert problems(doc()) == []
