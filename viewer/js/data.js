@@ -42,24 +42,92 @@ export function ecoAllowed(ecosystems) {
   return (eco) => set.has(eco);
 }
 
+// ---- version comparison ----
+// The same rule as collector/versions.py: numeric release parts compared as numbers, a release
+// above its own pre-releases, build metadata ignored. tests/test_versions.py and
+// viewer/tests/data.test.mjs share one table of real version strings to keep the two in step.
+
+const RELEASE_PARTS = 4;
+// A Go pseudo-version ends in a 14-digit UTC timestamp and a 12-character commit.
+const PSEUDO = /(?:^|[.-])\d{14}-[0-9a-f]{12}$/;
+// PEP 440 pre-release and development suffixes written without a "-": 1.19.0rc1, 2.0.0a3, 1.0.0.dev4.
+const PEP440_PRE = /[._]?(?:a|b|c|rc|alpha|beta|pre|preview|dev)\d*$/i;
+const RELEASE = /^\d+(?:\.\d+)*/;
+
+/** Drop a leading "v" and anything from "+": v1.19.1+incompatible -> 1.19.1. */
+export function stripMetadata(version) {
+  const text = String(version ?? "").trim().split("+")[0];
+  return /^[vV]\d/.test(text) ? text.slice(1) : text;
+}
+
+/** [release, pre-release] of a version, with metadata and the leading "v" already gone. */
+function splitVersion(version) {
+  const text = stripMetadata(version);
+  const dash = text.indexOf("-");
+  if (dash >= 0) return [text.slice(0, dash), text.slice(dash + 1)];
+  const match = PEP440_PRE.exec(text);
+  if (match && RELEASE.test(text)) return [text.slice(0, match.index), match[0].replace(/^[._]/, "")];
+  return [text, ""];
+}
+
+/** True for a Go pseudo-version: a commit, not a release. */
+export function isPseudoVersion(version) {
+  return PSEUDO.test(splitVersion(version)[1]);
+}
+
+/** True for anything that is not a final release: -rc.6, -rc-1, rc1, a3, .dev4, -SNAPSHOT, -M1. */
+export function isPrerelease(version) {
+  return splitVersion(version)[1] !== "";
+}
+
+/** Pre-release identifiers, split on "." and "-". Numeric ones compare as numbers and below text. */
+function identifiers(pre) {
+  if (!pre) return [];
+  return pre.split(/[.-]/).filter(Boolean)
+    .map((part) => (/^\d+$/.test(part) ? [0, Number(part)] : [1, part.toLowerCase()]));
+}
+
+function versionKey(version) {
+  const [release, pre] = splitVersion(version);
+  const match = RELEASE.exec(release);
+  const numbers = match ? match[0].split(".").map(Number) : [];
+  while (numbers.length < RELEASE_PARTS) numbers.push(0);
+  return { numbers, stable: pre === "", pre: identifiers(pre) };
+}
+
+const cmpNumber = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+
+function cmpIdentifiers(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i >= a.length) return -1;
+    if (i >= b.length) return 1;
+    const [ka, va] = a[i];
+    const [kb, vb] = b[i];
+    if (ka !== kb) return cmpNumber(ka, kb);
+    if (va !== vb) return va < vb ? -1 : 1;
+  }
+  return 0;
+}
+
+/** -1 when a is older than b, 1 when newer, 0 when the same release. A null version sorts last. */
 export function compareVersions(a, b) {
   if (a === b) return 0;
   if (a == null) return 1;
   if (b == null) return -1;
-  const pa = String(a).split(".");
-  const pb = String(b).split(".");
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if (i >= pa.length) return -1;
-    if (i >= pb.length) return 1;
-    const x = pa[i];
-    const y = pb[i];
-    if (x === y) continue;
-    const nx = /^\d+$/.test(x);
-    const ny = /^\d+$/.test(y);
-    if (nx && ny) return Number(x) < Number(y) ? -1 : Number(x) > Number(y) ? 1 : 0;
-    return x < y ? -1 : 1;
+  const ka = versionKey(a);
+  const kb = versionKey(b);
+  for (let i = 0; i < RELEASE_PARTS; i++) {
+    const out = cmpNumber(ka.numbers[i] ?? 0, kb.numbers[i] ?? 0);
+    if (out !== 0) return out;
   }
-  return 0;
+  if (ka.numbers.length !== kb.numbers.length) {
+    for (let i = RELEASE_PARTS; i < Math.max(ka.numbers.length, kb.numbers.length); i++) {
+      const out = cmpNumber(ka.numbers[i] ?? 0, kb.numbers[i] ?? 0);
+      if (out !== 0) return out;
+    }
+  }
+  if (ka.stable !== kb.stable) return ka.stable ? 1 : -1;
+  return cmpIdentifiers(ka.pre, kb.pre);
 }
 
 function repoUse(index, repoId, pkgId) {
