@@ -120,11 +120,9 @@ export function compareVersions(a, b) {
     const out = cmpNumber(ka.numbers[i] ?? 0, kb.numbers[i] ?? 0);
     if (out !== 0) return out;
   }
-  if (ka.numbers.length !== kb.numbers.length) {
-    for (let i = RELEASE_PARTS; i < Math.max(ka.numbers.length, kb.numbers.length); i++) {
-      const out = cmpNumber(ka.numbers[i] ?? 0, kb.numbers[i] ?? 0);
-      if (out !== 0) return out;
-    }
+  for (let i = RELEASE_PARTS; i < Math.max(ka.numbers.length, kb.numbers.length); i++) {
+    const out = cmpNumber(ka.numbers[i] ?? 0, kb.numbers[i] ?? 0);
+    if (out !== 0) return out;
   }
   if (ka.stable !== kb.stable) return ka.stable ? 1 : -1;
   return cmpIdentifiers(ka.pre, kb.pre);

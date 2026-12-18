@@ -306,6 +306,8 @@ for (const [high, low] of [
   ["v1.16.0", "v1.15.9"],
   ["1.19.0-rc.6", "1.19.0-rc.4"],
   ["0.5.0", "0.5.0-SNAPSHOT"],
+  ["1.2.3.4.5", "1.2.3.4.0"],  // release parts past the fourth still count
+  ["1.2.3.4.5", "1.2.3.4"],
 ]) {
   test(`compareVersions: ${high} above ${low}`, () => {
     assert.equal(compareVersions(high, low), 1);

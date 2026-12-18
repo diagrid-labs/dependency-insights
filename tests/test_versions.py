@@ -38,6 +38,8 @@ def test_not_pseudo_version(version):
     ("v1.16.0", "v1.15.9"),
     ("1.19.0-rc.6", "1.19.0-rc.4"),
     ("0.5.0", "0.5.0-SNAPSHOT"),
+    ("1.2.3.4.5", "1.2.3.4.0"),  # release parts past the fourth still count
+    ("1.2.3.4.5", "1.2.3.4"),
 ])
 def test_ordering(high, low):
     assert compare(high, low) == 1
