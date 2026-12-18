@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
-from . import config, depsdev, dotnet, github, maven, purl, registry
+from . import config, depsdev, dotnet, github, maven, produces, purl, registry
 from .http import Client
 from .model import Link, Package, Repo, Use
 from .sbom import parse_sbom
@@ -41,22 +41,33 @@ def _read(client: Client, repo_id: str, paths: list[str], ref: str) -> dict[str,
     return files
 
 
-def _collect_repo(client: Client, repo: Repo, fetch_pom) -> tuple[str, list[Package], list[Use], list[Link]]:
-    """Status and data for one repo. Exceptions propagate to the caller."""
+def _collect_repo(client: Client, repo: Repo, fetch_pom) -> tuple[str, list[Package], list[Use], list[Link], set[str]]:
+    """Status, data and published packages for one repo. Exceptions propagate to the caller."""
     doc = github.fetch_sbom(client, repo.id)
     if doc is None:
-        return "no-graph", [], [], []
+        return "no-graph", [], [], [], set()
     packages, uses, links = parse_sbom(doc, repo.id)
+    produced: set[str] = set()
     ref = repo.sha or repo.ref
     if ref:
         paths = github.list_files(client, repo.id, ref)
         dotnet_paths = [p for p in paths if _is_dotnet_file(p)]
         pom_paths = [p for p in paths if _is_pom(p)]
+        manifest_paths = [p for p in paths if produces.is_manifest(p)]
+        # One read per file: poms and project files serve both the version fill and the manifest scan.
+        wanted = sorted({*dotnet_paths, *pom_paths, *manifest_paths})
+        files = _read(client, repo.id, wanted, ref) if wanted else {}
+
+
+        def subset(chosen: list[str]) -> dict[str, str]:
+            return {p: files[p] for p in chosen if p in files}
+
         if dotnet_paths:
-            uses = dotnet.fill(repo.id, uses, _read(client, repo.id, dotnet_paths, ref))
+            uses = dotnet.fill(repo.id, uses, subset(dotnet_paths))
         if pom_paths:
-            uses = maven.fill(repo.id, uses, _read(client, repo.id, pom_paths, ref), fetch_pom)
-    return "ok", packages, uses, links
+            uses = maven.fill(repo.id, uses, subset(pom_paths), fetch_pom)
+        produced = produces.produced_ids(subset(manifest_paths))
+    return "ok", packages, uses, links, produced
 
 
 def dedupe_uses(uses: Iterable[Use]) -> list[Use]:
@@ -100,7 +111,7 @@ def collect(client: Client, orgs: Iterable[str], only_repo: str | None = None) -
             result = _collect_repo(client, repo, fetch_pom)
         except Exception as e:  # one repo never stops the run
             print(f"error: {repo.id}: {type(e).__name__}: {e}", file=sys.stderr)
-            result = ("error", [], [], [])
+            result = ("error", [], [], [], set())
         with lock:
             done[0] += 1
             print(f"[{done[0]}/{len(repos)}] {repo.id} {result[0]}", file=sys.stderr)
@@ -113,8 +124,8 @@ def collect(client: Client, orgs: Iterable[str], only_repo: str | None = None) -
     all_uses: list[Use] = []
     all_links: dict[Link, None] = {}
     out_repos: list[Repo] = []
-    for repo, (status, pkgs, uses, links) in zip(repos, results):  # repo order: deterministic
-        out_repos.append(replace(repo, status=status))
+    for repo, (status, pkgs, uses, links, produced) in zip(repos, results):  # repo order: deterministic
+        out_repos.append(replace(repo, status=status, produces=tuple(sorted(produced))))
         for p in pkgs:
             packages.setdefault(p.id, p)
         all_uses.extend(uses)

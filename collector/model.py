@@ -11,6 +11,7 @@ class Repo:
     ref: str | None
     sha: str | None
     status: str
+    produces: tuple[str, ...] = ()  # package ids this repo's own manifests declare it publishes
 
 
 @dataclass(frozen=True)
