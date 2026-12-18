@@ -6,7 +6,7 @@ import { chainFlow, languageGroups } from "../insights.js";
 import { format, parse, liveLink } from "../state.js";
 import { h } from "../dom.js";
 import { chainView } from "./chain.js";
-import { versionsView } from "./versions.js";
+import { versionsView, versionsChecks } from "./versions.js";
 import { networkView, swatchLegend } from "./network.js";
 
 const SUBS = [["chain", "Chain"], ["network", "Network"], ["versions", "Versions"]];
@@ -52,8 +52,12 @@ export function render(view, state, index, root) {
       type: "checkbox", checked: state.indirect,
       onchange: (e) => { location.hash = format({ ...parse(location.hash), indirect: e.target.checked }); },
     }), "Include indirect uses");
+  const hashFor = (live, changes) => format({ ...live, ...changes });
   const body = h("div", {});
-  root.append(h("h2", {}, "Diagrid"), h("div", { class: "subbar" }, subNav, indirect), body);
+  root.append(h("h2", {}, "Diagrid"),
+    h("div", { class: "subbar" }, subNav,
+      h("span", { class: "subbar-tools" }, sub === "versions" ? versionsChecks(state, hashFor) : null, indirect)),
+    body);
 
   if (sub === "versions") return versionsView(state, index, body, { category: "diagrid" });
   if (sub === "network") return networkTab(state, index, body);
