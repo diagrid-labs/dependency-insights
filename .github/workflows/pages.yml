@@ -33,7 +33,7 @@ jobs:
       - run: uv run check-graph data/graph.json
       # Through bash: Git for Windows cannot record an exec bit, so the file lands as 100644.
       - run: bash scripts/build-site.sh _site
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
